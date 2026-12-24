@@ -1,0 +1,6 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+  <!-- Two stones touching, the left one coming on: the one-colour layer for themed icons. -->
+  <path android:fillColor="#2F6B4F" android:pathData="M44,54 m-11,0 a11,11 0 1 0 22,0 a11,11 0 1 0 -22,0"/>
+  <path android:fillColor="#2F6B4F" android:pathData="M66,54 m-11,0 a11,11 0 1 0 22,0 a11,11 0 1 0 -22,0 M66,54 m-7.5,0 a7.5,7.5 0 1 1 15,0 a7.5,7.5 0 1 1 -15,0" android:fillType="evenOdd"/>
+  <path android:fillColor="#2F6B4F" android:pathData="M22,47 h7 v2.4 h-7 z M19,52.8 h9 v2.4 h-9 z M22,58.6 h7 v2.4 h-7 z"/>
+</vector>
