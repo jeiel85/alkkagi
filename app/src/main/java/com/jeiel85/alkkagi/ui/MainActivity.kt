@@ -120,6 +120,8 @@ internal fun Table(saved: String, record: Record, sound: Sounds, soundOn: Boolea
         val board = remember { if (game > 0) Board() else set ?: Board(saved) }
         var phase by remember { mutableStateOf(if (board.winner != null) Phase.OVER else if (board.moving) Phase.MOVING else if (board.turn == ME) Phase.MINE else Phase.THEIRS) }
         var over by remember { mutableStateOf(board.winner) }
+        /** How steady the other hand is in this game. The record moves on when the last flick is made, a moment before the end is shown. */
+        val level = remember { record.level }
         // The board is not made of things Compose watches: whatever shows it reads this count first, and every change raises it.
         var frame by remember { mutableIntStateOf(0) }
         /** The stone under the finger and how far it is pulled back, and the computer's flick shown before it is made (as a pull the other way). */
@@ -133,11 +135,20 @@ internal fun Table(saved: String, record: Record, sound: Sounds, soundOn: Boolea
         LaunchedEffect(Unit) {
             if (frozen || board.winner != null) return@LaunchedEffect
             val random = Random(System.nanoTime())
+            /**
+             * What the flick just made leads to is written down at once, before it is shown: the stones go the same way every time, so a copy of the board played to its rest
+             * is the board as it will be. Leaving the game while stones are on their way cannot take a flick back; a game that the flick ends is counted here.
+             */
+            fun settle() {
+                val end = board.copy(); var ticks = 0; while (end.step() && ticks++ < 8000) Unit
+                val winner = end.winner
+                if (winner != null) { record.note(winner); save("", record.log) } else save(end.log, record.log)
+            }
             while (true) {
                 if (!board.moving) {
                     if (board.turn == THEM) {
                         phase = Phase.THEIRS; delay(600)
-                        val shot: Shot = withContext(Dispatchers.Default) { choose(board.copy(), record.level, random) } ?: return@LaunchedEffect
+                        val shot: Shot = withContext(Dispatchers.Default) { choose(board.copy(), level, random) } ?: return@LaunchedEffect
                         // Shown for a moment as the pull that makes it, so that it can be seen coming.
                         theirs = Triple(shot.stone, -shot.vx / POWER, -shot.vy / POWER); delay(550); theirs = null
                         if (!board.flick(shot.stone, shot.vx, shot.vy)) return@LaunchedEffect
@@ -146,6 +157,7 @@ internal fun Table(saved: String, record: Record, sound: Sounds, soundOn: Boolea
                         phase = Phase.MINE; val made = flicks
                         snapshotFlow { flicks }.first { it > made }
                     }
+                    settle()
                 }
                 // The stones go on by as many ticks as each frame took, so that they slide alike on a fast and on a slow screen.
                 phase = Phase.MOVING
@@ -161,17 +173,18 @@ internal fun Table(saved: String, record: Record, sound: Sounds, soundOn: Boolea
                 frame++
                 val winner = board.winner
                 if (winner != null) {
-                    // A game that is over is not kept: the next time, a new board. Only how it went is written down.
-                    record.note(winner); save("", record.log); over = winner; phase = Phase.OVER
+                    // A game that is over is not kept: the next time, a new board. How it went was written down when the last flick was made.
+                    over = winner; phase = Phase.OVER
                     delay(350); if (winner == ME) sound.won() else if (winner == THEM) sound.lost()
                     return@LaunchedEffect
                 }
-                save(board.log, record.log)
             }
         }
 
         BoxWithConstraints(Modifier.fillMaxSize().background(FELT).safeDrawingPadding()) {
             val wide = maxWidth > maxHeight * 1.15f
+            /** How tall the rows of stones left are: smaller in a narrow window, so that the three buttons beside them keep their size. */
+            val row = if (maxWidth < 330.dp) 19.dp else 26.dp
             val status = (if (frame >= 0) over else null)?.let { ENDS[it] } ?: phase.says
             val pane: @Composable (Modifier) -> Unit = { m ->
                 BoxWithConstraints(m) {
@@ -196,6 +209,8 @@ internal fun Table(saved: String, record: Record, sound: Sounds, soundOn: Boolea
                                             val c = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
                                             val px = (c.position.x - view[0].left) / view[0].mark - s.x; val py = (c.position.y - view[0].top) / view[0].mark - s.y
                                             if (!c.pressed) {
+                                                // A touch that is taken away (a call comes in, the system takes the gesture) arrives as a lifting that is already used up: that is no flick.
+                                                if (c.isConsumed) break
                                                 // Let go: a flick, the other way from the pull, if it was pulled back far enough to mean one.
                                                 if (sqrt(px * px + py * py) >= LEAST && phase == Phase.MINE && board.flick(i, -px * POWER, -py * POWER)) { sound.flick(); flicks++ }
                                                 break
@@ -228,19 +243,19 @@ internal fun Table(saved: String, record: Record, sound: Sounds, soundOn: Boolea
             if (wide) Row(Modifier.fillMaxSize()) {
                 pane(Modifier.weight(1f).fillMaxHeight())
                 Column(Modifier.width(210.dp).fillMaxHeight().padding(end = 16.dp, top = 10.dp, bottom = 10.dp)) {
-                    their(Modifier.height(30.dp)); Level(record.level, Modifier.padding(top = 8.dp))
+                    their(Modifier.height(30.dp)); Level(level, Modifier.padding(top = 8.dp))
                     Spacer(Modifier.weight(1f)); words(Modifier); Spacer(Modifier.weight(1f))
                     my(Modifier.height(30.dp)); Row(Modifier.padding(top = 6.dp)) { buttons() }
                 }
             } else Column(Modifier.fillMaxSize()) {
                 // Their stones with their steadiness under them, so that the row fits a narrow window beside the three buttons.
                 Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 6.dp, top = 6.dp).height(56.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column { their(Modifier.height(26.dp)); Level(record.level, Modifier.padding(top = 6.dp, start = 3.dp)) }
+                    Column { their(Modifier.height(row)); Level(level, Modifier.padding(top = 6.dp, start = 3.dp)) }
                     Spacer(Modifier.weight(1f)); buttons()
                 }
                 pane(Modifier.weight(1f).fillMaxWidth())
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 10.dp).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-                    my(Modifier.height(26.dp)); words(Modifier.weight(1f).padding(start = 14.dp))
+                    my(Modifier.height(row)); words(Modifier.weight(1f).padding(start = 14.dp))
                 }
             }
 

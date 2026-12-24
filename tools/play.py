@@ -109,9 +109,10 @@ check(all(find(w, xml) for w in ("놀이 방법", "새 판", "소리 끄기")), 
 # A pull too short is no flick. A real one sets the stones going, and then it is the other side's turn, and mine again.
 s = t["my"][2]; sh(f"input swipe {int(s[0])} {int(s[1])} {int(s[0])} {int(s[1] + s[2] * .15)} 300"); time.sleep(1)
 t2 = table(); check(t2["is"] == "내 차례" and kept() is None, "a pull too short to mean a flick does nothing")
-flick(t["my"][2], t["their"][2], .6); seen = set(); end = time.time() + 6
-while time.time() < end and "상대 차례" not in seen: seen.add((table() or {"is": ""})["is"]); time.sleep(.2)
-check("상대 차례" in seen or "돌이 움직이는 중" in seen, f"after my flick the stones move and the turn passes: {seen}"); shot("2-flicked")
+# (What the screen says while stones move cannot be read reliably: the screen reader's view is only handed out once the screen has been quiet for a moment.
+#  A flick is known by what it writes down: the board it leads to, with the other side's turn, the moment it is made.)
+flick(t["my"][2], t["their"][2], .6)
+check(lambda: kept() is not None or (table() or {}).get("is") in ENDS, f"my flick is written down at once, with what it leads to: {kept()}", 6); shot("2-flicked")
 t = mine(); check(t and (t["is"] == "내 차례" or t["is"] in ENDS), f"the computer flicks, and it is my turn again: {t}")
 if t["is"] == "내 차례":
     check(lambda: (lambda k: k and k["turn"] == 0 and (k["mine"], k["theirs"]) == (table()["mine"], table()["theirs"]))(kept()), f"what is written down agrees with the screen: {kept()}")
@@ -147,12 +148,12 @@ def fits(what, width, height):
     xml = start(); t = table(xml); x0, y0, x1, y1 = t["box"]
     check(0 <= x0 < x1 <= width and 0 <= y0 < y1 <= height, f"{what}: the table is on the screen: {t['box']}")
     for x, y, across in t["my"] + t["their"]: check(x0 <= x - across / 2 and x + across / 2 <= x1 and y0 <= y - across / 2 and y + across / 2 <= y1 and across >= 30, f"{what}: a stone is on the table and large enough to take hold of: {(x, y, across)}")
-    for w in ("놀이 방법", "새 판", "소리 끄기"):
-        b = box(w, xml); check(b and 0 <= b[0] < b[2] <= width and 0 <= b[1] < b[3] <= height and b[2] - b[0] >= 80 and b[3] - b[1] >= 80, f"{what}: {w} is on the screen and large enough to touch: {b}")
+    spots = [box(w, xml) for w in ("놀이 방법", "새 판", "소리 끄기")]
+    for w, b in zip(("놀이 방법", "새 판", "소리 끄기"), spots): check(b and 0 <= b[0] < b[2] <= width and 0 <= b[1] < b[3] <= height and b[2] - b[0] >= 80 and b[3] - b[1] >= 80, f"{what}: {w} is on the screen and large enough to touch: {b}")
+    check(spots[0][2] <= spots[1][0] + 2 and spots[1][2] <= spots[2][0] + 2, f"{what}: the three buttons stand side by side, none on another: {spots}")
     if t["is"] == "내 차례":
-        flick(t["my"][0], t["their"][0], .5); seen = set(); end = time.time() + 6
-        while time.time() < end and not (seen & {"상대 차례", "돌이 움직이는 중"} or seen & set(ENDS)): seen.add((table() or {"is": ""})["is"]); time.sleep(.2)
-        check(seen & {"상대 차례", "돌이 움직이는 중"} or seen & set(ENDS), f"{what}: a stone can still be flicked: {seen}"); mine()
+        before = (kept() or {}).get("raw"); games = record(); flick(t["my"][0], t["their"][0], .5)
+        check(lambda: (kept() or {}).get("raw") != before or record() != games, f"{what}: a stone can still be flicked", 6); mine()
     shot(what.replace(" ", "-"))
 sh("settings put system accelerometer_rotation 0; settings put system user_rotation 1"); time.sleep(2); fits("on its side", 2400, 1080)
 sh("settings put system user_rotation 0"); time.sleep(2)
