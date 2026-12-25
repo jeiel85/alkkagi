@@ -186,7 +186,7 @@ internal fun Table(saved: String, record: Record, sound: Sounds, soundOn: Boolea
             /** How tall the rows of stones left are: smaller in a narrow window, so that the three buttons beside them keep their size. */
             val row = if (maxWidth < 330.dp) 19.dp else 26.dp
             // (The stones left are taken out here, as numbers: a description that only held the board itself would be taken for unchanged, and what is read out would stay as it was.)
-            val status = (if (frame >= 0) over else null)?.let { ENDS[it] } ?: phase.says; val ours = board.left(ME); val theirs = board.left(THEM)
+            val status = (if (frame >= 0) over else null)?.let { ENDS[it] } ?: phase.says; val leftMine = board.left(ME); val leftTheirs = board.left(THEM)
             val pane: @Composable (Modifier) -> Unit = { m ->
                 BoxWithConstraints(m) {
                     // The board takes most of its place; the rest is table, for stones to slide off onto.
@@ -194,7 +194,7 @@ internal fun Table(saved: String, record: Record, sound: Sounds, soundOn: Boolea
                     val mark = floor(min(w, h) * .86f / SIDE * 4) / 4; val v = View(floor((w - SIDE * mark) / 2), floor((h - SIDE * mark) / 2), mark); view[0] = v
                     Canvas(
                         Modifier.fillMaxSize()
-                            .semantics { contentDescription = "알까기 판: 내 돌 $ours, 상대 돌 $theirs, $status" }
+                            .semantics { contentDescription = "알까기 판: 내 돌 $leftMine, 상대 돌 $leftTheirs, $status" }
                             .pointerInput(Unit) {
                                 awaitEachGesture {
                                     val down = awaitFirstDown()
