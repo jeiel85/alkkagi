@@ -43,9 +43,9 @@ class Board(private val kit: Kit, private val ui: Ui, private val feel: Feel, pr
     private var sign = ""; private var signFor = 0f; private var signColor = Ink.RED; private var shownScore = 0f; private var gaugePop = 0f; private var scorePop = 0f; private var ready = false; private var enter = 0f
 
     // ---- Where things are
-    private val k get() = min((ui.w - .16f) / Desk.W, (ui.high - 2.75f - ui.low - 1.75f) / Desk.H)
+    private val k get() = min((ui.w - .16f) / Desk.W, (ui.high - 2.9f - ui.low - 1.75f) / Desk.H)
     private val ox get() = ui.w / 2 - Desk.W * k / 2
-    private val oy get() = ui.low + 1.85f + max(0f, (ui.high - 2.75f - ui.low - 1.85f - Desk.H * k) / 2)
+    private val oy get() = ui.low + 1.85f + max(0f, (ui.high - 2.9f - ui.low - 1.85f - Desk.H * k) / 2)
     fun sx(x: Float) = ox + x * k
     fun sy(y: Float) = oy + y * k
     private fun bx(x: Float) = (x - ox) / k
@@ -164,11 +164,11 @@ class Board(private val kit: Kit, private val ui: Ui, private val feel: Feel, pr
 
     // ---- Round the desk
     private fun head() {
-        val h = ui.h - ui.high + 1.75f; kit.draw(kit.picture("band"), ui.w / 2, ui.h - h / 2, ui.w + .5f, h); val y = ui.high - .52f; ui.title("${run.desk}번째 책상", .42f, y, .54f, Ink.DARK, Align.left, within = 3.2f); ui.words(Words.name(run.place) + if (run.lap > 0) " · ${run.lap + 1}바퀴" else "", .42f, y - .62f, .36f, Ink.CARD, Align.left, within = 3f)
+        val h = ui.h - ui.high + 1.95f; kit.draw(kit.picture("band"), ui.w / 2, ui.h - h / 2, ui.w + .5f, h); val y = ui.high - .52f; ui.title("${run.desk}번째 책상", .42f, y, .54f, Ink.DARK, Align.left, within = 3.2f); ui.words(Words.name(run.place) + if (run.lap > 0) " · ${run.lap + 1}바퀴" else "", .42f, y - .62f, .36f, Ink.CARD, Align.left, within = 3f)
         // Five desks to a place, the last with its owner.
         val at = (run.desk - 1) % Rules.DESKS; for (n in 0 until Rules.DESKS) { val x = ui.w / 2 + (n - 2) * .62f; val d = if (n == Rules.DESKS - 1) .46f else .32f; kit.draw(kit.disc, x, y + .02f, d + .1f, d + .1f, 0f, Ink.DARK); kit.draw(kit.disc, x, y + .02f, d, d, 0f, if (n < at) Ink.GREEN else if (n == at) Ink.GOLD else Ink.PAPER); if (n == Rules.DESKS - 1) ui.title("!", x, y + .02f, .3f, if (n == at) Ink.DARK else Ink.RED) }
         ui.title("%,d".format((shownScore + .5f).toInt()), ui.w - 1.55f, y, .54f * (1 + scorePop * .16f), Ink.DARK, Align.right, within = 2.3f)
-        val had = Trick.entries.filter { run[it] > 0 }; for ((n, t) in had.withIndex()) { val x = ui.w - 1.85f - (had.size - 1 - n) * min(.66f, (ui.w - 5.4f) / had.size); ui.fit("trick${t.ordinal}", x, y - .66f, .66f, .66f) }
+        val had = Trick.entries.filter { run[it] > 0 }; for ((n, t) in had.withIndex()) { val x = ui.w - 1.85f - (had.size - 1 - n) * min(.66f, (ui.w - 5.4f) / had.size); ui.fit("trick${t.ordinal}", x, y - .68f, .64f, .64f) }
     }
     private fun bottom() {
         val y = ui.low + .92f; kit.batch.setColor(Ink.NIGHT.r, Ink.NIGHT.g, Ink.NIGHT.b, .8f); kit.batch.draw(kit.fade, 0f, ui.low + 2.4f, ui.w, -2.4f - ui.low)
