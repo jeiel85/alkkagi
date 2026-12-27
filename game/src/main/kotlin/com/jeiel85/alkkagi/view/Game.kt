@@ -119,7 +119,7 @@ class Game(private val host: Host) : ApplicationAdapter() {
         ui.begin(dt); kit.batch.begin()
         if (place == Place.PLAY && b != null) {
             if (over == Over.NONE || over == Over.LOST || over == Over.LEARN) b.step(dt)
-            b.draw()
+            b.bare = over == Over.LEARN; b.draw()
             if (over == Over.NONE && b.done > 1.5f) { if (!b.run.lost) { if (counted != b.run.desk) { counted = b.run.desk; fresh = false; offers = b.run.offers() }; b.hush(); show(Over.LEARN) } else { b.hush(); if (revived) finish() else show(Over.LOST) } }
         }
         when (place) { Place.LOGO -> logo(); Place.TITLE -> title(); Place.PLAY -> controls() }
@@ -158,10 +158,9 @@ class Game(private val host: Host) : ApplicationAdapter() {
         kit.batch.setColor(Ink.NIGHT.r, Ink.NIGHT.g, Ink.NIGHT.b, .9f); kit.batch.draw(kit.fade, 0f, 7.4f, ui.w, -7.4f)
         val c = if (broad) ui.w * .72f else ui.w / 2; val drop = Interpolation.bounceOut.apply(min(1f, since / .7f)); val y = ui.high - 2.3f
         ui.fit("logo", ui.w / 2, y + (1 - drop) * 6f, 9f, 4.3f)
-        if (save.runs > 0) { kit.draw(kit.picture("bar"), ui.w / 2, y - 2.75f, 5.4f, .9f, 0f, Ink.CREAM); ui.words("최고 %,d점 · 책상 ${save.desks}개".format(save.best), ui.w / 2, y - 2.75f, .42f, Ink.DARK, within = 4.8f) }
         val b = ui.low + .3f; val going = board != null && !board!!.run.lost
         if (going) { val q = board!!.run; ui.button("이어 하기", "이어 하기", c, b + 3.75f, 6.4f, 1.55f, small = "${q.desk}번째 책상") { go(Place.PLAY); onward() }; ui.button("새로 하기", "새로 하기", c, b + 5.35f, 4.4f, 1.05f, Ink.BLUE) { start() } }
-        else ui.button("게임 시작", "게임 시작", c, b + 3.75f, 6.4f, 1.65f) { start() }
+        else ui.button("게임 시작", "게임 시작", c, b + 3.75f, 6.4f, 1.65f, small = if (save.runs > 0) "최고 %,d점 · 책상 ${save.desks}개".format(save.best) else "") { start() }
         ui.button("필통", "필통", c - 1.68f, b + 2.1f, 3.2f, 1.25f, Ink.GREEN, icon = "coin") { page = 0; show(Over.SHOP) }
         ui.button("모은 것", "모은 것", c + 1.68f, b + 2.1f, 3.2f, 1.25f, Ink.BLUE) { page = 0; show(Over.BOOK) }
         if (Gear.entries.any { save[it] < it.most && save.coins >= it.cost(save[it]) } || Stone.entries.any { !save.has(it) && save.coins >= it.price }) kit.draw(kit.disc, c - .25f, b + 2.6f, .34f, .34f, 0f, Ink.GOLD)
@@ -227,8 +226,8 @@ class Game(private val host: Host) : ApplicationAdapter() {
         if (page == 1) {
             val h = min(5.2f, (high - ui.low - .2f) / 3)
             for (o in Stone.entries) { val x = c + (o.ordinal % 2 - .5f) * w / 2; val y = high - h * (o.ordinal / 2 + .5f); val own = save.has(o); val used = save.stone == o; ui.panel(x, y, w / 2 - .14f, h - .2f, if (used) Ink.PAPER else if (own) Ink.CREAM else Ink.ASH); ui.fit("stone${o.ordinal}", x, y + h * .2f + if (used) kotlin.math.abs(sin(since * 4f)) * .12f else 0f, w / 2 - 1.8f, h * .4f)
-                ui.title(Words.name(o), x, y - h * .1f, .48f, Ink.DARK, within = w / 2 - .7f); ui.words(Words.effect(o), x, y - h * .2f, .29f, Ink.CARD, within = w / 2 - .6f)
-                if (used) ui.title("쓰는 중", x, y - h * .345f, .44f, Ink.RED) else if (own) ui.button("쓰기 ${Words.name(o)}", "쓰기", x, y - h * .345f, 2.6f, .95f, Ink.GREEN) { save.use(o); ears.sound("pop", .8f); keep() } else ui.button("사기 ${Words.name(o)}", "${o.price}", x, y - h * .345f, 2.6f, .95f, if (save.coins >= o.price) Ink.RED else Ink.DARK, icon = "coin") { if (save.buy(o)) { ears.sound("won"); keep() } else ears.sound("wrong", .5f) } }
+                ui.title(Words.name(o), x, y - h * .085f, .48f, Ink.DARK, within = w / 2 - .7f); ui.words(Words.effect(o), x, y - h * .18f, .29f, Ink.CARD, within = w / 2 - .6f)
+                if (used) ui.title("쓰는 중", x, y - h * .345f, .44f, Ink.RED) else if (own) ui.button("쓰기 ${Words.name(o)}", "쓰기", x, y - h * .345f, 2.6f, min(.95f, h * .19f), Ink.GREEN) { save.use(o); ears.sound("pop", .8f); keep() } else ui.button("사기 ${Words.name(o)}", "${o.price}", x, y - h * .345f, 2.6f, min(.95f, h * .19f), if (save.coins >= o.price) Ink.RED else Ink.DARK, icon = "coin") { if (save.buy(o)) { ears.sound("won"); keep() } else ears.sound("wrong", .5f) } }
         } else { val tall = min(3.1f, (high - ui.low - .2f) / Gear.entries.size)
             for ((n, g) in Gear.entries.withIndex()) { val l = save[g]; val y = high - tall * (n + .5f); ui.panel(c, y, w, tall - .2f); ui.fit("gear$n", c - w / 2 + 1.25f, y, 1.7f, tall - .7f); val x = c - w / 2 + 2.3f; ui.title(Words.name(g), x, y + tall * .22f, .56f, Ink.DARK, Align.left); ui.words(Words.effect(g, max(1, l)), x, y - .06f, .38f, Ink.CARD, Align.left, within = w - 5.3f)
                 for (i in 0 until g.most) kit.draw(kit.disc, x + .1f + i * .32f, y - tall * .26f, .22f, .22f, 0f, if (i < l) Ink.RED else Ink.ASH, if (i < l) 1f else .6f)
@@ -238,7 +237,7 @@ class Game(private val host: Host) : ApplicationAdapter() {
     private fun book() {
         val top = page("모은 것"); val c = ui.w / 2; val w = min(9.7f, ui.w - .2f); val all = Kind.entries.filter { it != Kind.CLOVE }; val h = min(4.1f, (top - ui.low - 1f) / 4); val had = all.count { save.felled[it.ordinal] > 0 }; ui.words("$had / ${all.size}", ui.w - .6f, top, .42f, Ink.GOLD, Align.right)
         for (p in Spot.entries) { val y = top - .9f - h * (p.ordinal + .5f); ui.panel(c, y, w, h - .16f); ui.title(Words.name(p), c - w / 2 + .55f, y + h * .36f, .42f, Ink.DARK, Align.left)
-            for ((n, k) in all.filter { it.place == p }.withIndex()) { val x = c + (n - 2) * (w - .5f) / 5; val m = save.felled[k.ordinal]; val known = m > 0; val z = min(1.6f, h * .4f); ui.fit(k.name.lowercase(), x, y + .02f, z, z, if (known) Color.WHITE else Ink.NIGHT, if (known) 1f else .55f); ui.title(if (known) Words.name(k) else "?", x, y - h * .27f, .31f, Ink.DARK, within = (w - .5f) / 5 - .12f); if (known) ui.words(if (k.boss) "주인 · ${m}번" else "${m}번", x, y - h * .38f, .27f, Ink.RED, within = (w - .5f) / 5 - .1f) } }
+            for ((n, k) in all.filter { it.place == p }.withIndex()) { val x = c + (n - 2) * (w - .5f) / 5; val m = save.felled[k.ordinal]; val known = m > 0; val z = min(1.6f, h * .4f); ui.fit(k.name.lowercase(), x, y + h * .05f, z, z, if (known) Color.WHITE else Ink.NIGHT, if (known) 1f else .55f); ui.title(if (known) Words.name(k) else "?", x, y - h * .235f, .31f, Ink.DARK, within = (w - .5f) / 5 - .12f); if (known) ui.words(if (k.boss) "주인 · ${m}번" else "${m}번", x, y - h * .34f, .27f, Ink.RED, within = (w - .5f) / 5 - .1f) } }
     }
     private fun settings() {
         val top = page("설정"); val c = ui.w / 2; ui.panel(c, top - 6.8f, min(8.8f, ui.w - .5f), 11.6f); toggles(c, top - 2.4f)
@@ -261,7 +260,7 @@ class Game(private val host: Host) : ApplicationAdapter() {
             Triple("fist", "책상 쾅", listOf("부딪힐 때마다 차요. 다 차면 책상을 내리쳐", "물건을 가장자리로 밀어내요")),
             Triple("stone0", "알", listOf("떨어진 알은 사라져요. 책상을 비우면", "하나가 돌아오고 재주를 하나 배워요")))
         val h = min(3.3f, (top - ui.low - 1.3f) / rows.size); val w = min(9.4f, ui.w - .5f)
-        for ((n, r) in rows.withIndex()) { val y = top - 1.1f - h * (n + .5f); ui.panel(c, y, w, h - .24f); val x = c - w / 2; ui.fit(r.first, x + 1.45f, y, 1.9f, h - .9f); ui.title(r.second, x + 2.75f, y + h * .2f, .52f, Ink.DARK, Align.left, within = 5.9f); r.third.forEachIndexed { k, s -> ui.words(s, x + 2.75f, y - h * .05f - k * .54f, .36f, Ink.BLUE, Align.left, within = 5.9f) } }
+        for ((n, r) in rows.withIndex()) { val y = top - 1.1f - h * (n + .5f); ui.panel(c, y, w, h - .24f); val x = c - w / 2; ui.fit(r.first, x + 1.45f, y, 1.9f, h - .9f); ui.title(r.second, x + 2.75f, y + h * .2f, .52f, Ink.DARK, Align.left, within = 5.9f); r.third.forEachIndexed { k, s -> ui.words(s, x + 2.75f, y - h * (if (rows.size > 5) .01f else .05f) - k * min(.54f, h * .24f), .36f, Ink.BLUE, Align.left, within = 5.9f) } }
     }
     private fun credits() {
         val top = page("만든 이들"); val c = ui.w / 2; ui.panel(c, top - 6.1f, min(9.2f, ui.w - .5f), 9.8f); var y = top - 2f

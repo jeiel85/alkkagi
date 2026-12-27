@@ -30,6 +30,8 @@ class Board(private val kit: Kit, private val ui: Ui, private val feel: Feel, pr
     var done = 0f; private set
     /** The first desk of the first run explains itself. */
     var taught = true
+    /** Without the score and the like at the top: something is being chosen there. */
+    var bare = false
     private val looks = HashMap<Int, Look>()
     private fun look(p: Piece) = looks.getOrPut(p.id) { Look(p.id) }
     /** Over the edge: first it tips, then it drops past the desk and grows small. */
@@ -134,7 +136,7 @@ class Board(private val kit: Kit, private val ui: Ui, private val feel: Feel, pr
         for (d in drops) if (d.age <= TIP) { val t = d.age / TIP; faces.draw(d.p, stone, look(d.p), Mood.OUT, sx(d.x), sy(d.y), k * (1 + .12f * sin(t * MathUtils.PI))) }
         for (o in rings) { val t = o.age / o.life; ring(o.x, o.y, o.wide * 2 * Interpolation.pow2Out.apply(t), 1 - t, o.color, .16f * (1 - t) + .03f) }
         for (b in bolts) bolt(b); bits.draw(); fist(); bits.words(ui.px / zoom)
-        kit.batch.projectionMatrix = ui.cam.combined; bottom(); head(); if (signFor > 0f) sign(); teach()
+        kit.batch.projectionMatrix = ui.cam.combined; bottom(); if (!bare) head(); if (signFor > 0f) sign(); teach()
     }
     /** How high something hops: just before it runs, or as it is thrown up by the fist. */
     private fun jump(p: Piece): Float { val b = if (struck && fist in .24f..(.54f) && !p.mine) sin((fist - .24f) / .3f * MathUtils.PI) * .5f else 0f; return b + if (run.phase == Phase.AIM && !p.mine && p.wait <= 1 && p.speed < .1f) abs(sin(time * 7f + p.id)) * .05f else 0f }
