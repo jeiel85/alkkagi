@@ -122,6 +122,13 @@ class Kit : Disposable {
         val dx = x1 - x0; val dy = y1 - y0; val l = kotlin.math.hypot(dx, dy); batch.setColor(color.r, color.g, color.b, color.a * alpha)
         batch.draw(dot, x0, y0 - wide / 2, 0f, wide / 2, l, wide, 1f, 1f, MathUtils.atan2(dy, dx) * MathUtils.radiansToDegrees)
     }
+    private val bend = FloatArray(20)
+    /** A ring, in one piece all the way round: each of its parts shares both its edges with its neighbours. */
+    fun ring(x: Float, y: Float, across: Float, wide: Float, color: Color, alpha: Float) {
+        val n = 56; val tint = Color.toFloatBits(color.r, color.g, color.b, color.a * alpha); val u = (dot.u + dot.u2) / 2; val v = (dot.v + dot.v2) / 2
+        fun put(at: Int, a: Float, r: Float) { bend[at] = x + MathUtils.cos(a) * r; bend[at + 1] = y + MathUtils.sin(a) * r; bend[at + 2] = tint; bend[at + 3] = u; bend[at + 4] = v }
+        for (i in 0 until n) { val a = i * MathUtils.PI2 / n; val b = (i + 1) % n * MathUtils.PI2 / n; put(0, a, across / 2 - wide / 2); put(5, a, across / 2 + wide / 2); put(10, b, across / 2 + wide / 2); put(15, b, across / 2 - wide / 2); batch.draw(dot.texture, bend, 0, 20) }
+    }
     /** A panel or a button: corners cut off as from sheet metal. */
     fun plate(x: Float, y: Float, w: Float, h: Float, cut: Float, color: Color, alpha: Float = 1f) {
         box(x + cut, y, w - 2 * cut, h, color, alpha); box(x, y + cut, cut, h - 2 * cut, color, alpha); box(x + w - cut, y + cut, cut, h - 2 * cut, color, alpha)

@@ -36,21 +36,23 @@ class Faces(private val kit: Kit) {
     private fun y(lx: Float, ly: Float) = cy + (lx * s + ly * c) * k
     private fun pen(x0: Float, y0: Float, x1: Float, y1: Float, wide: Float, ink: Color) = kit.line(x(x0, y0), y(x0, y0), x(x1, y1), y(x1, y1), wide * k, ink, fade)
     /** A limb: an elbow or knee between two ends, dark round white, so that it shows on any desk. */
-    private fun limb(x0: Float, y0: Float, x1: Float, y1: Float, x2: Float, y2: Float) { for ((w, ink) in arrayOf(.145f to Ink.DARK, .085f to Ink.PAPER)) { pen(x0, y0, x1, y1, w, ink); pen(x1, y1, x2, y2, w, ink); val d = w * k; kit.draw(kit.disc, x(x1, y1), y(x1, y1), d, d, 0f, ink, fade); val h = d * 1.7f; kit.draw(kit.disc, x(x2, y2), y(x2, y2), h, h, 0f, ink, fade) } }
+    /** The smallest things have thinner limbs. */
+    private var slim = 1f
+    private fun limb(x0: Float, y0: Float, x1: Float, y1: Float, x2: Float, y2: Float) { for ((w, ink) in arrayOf(.145f * slim to Ink.DARK, .085f * slim to Ink.PAPER)) { pen(x0, y0, x1, y1, w, ink); pen(x1, y1, x2, y2, w, ink); val d = w * k; kit.draw(kit.disc, x(x1, y1), y(x1, y1), d, d, 0f, ink, fade); val h = d * 1.7f; kit.draw(kit.disc, x(x2, y2), y(x2, y2), h, h, 0f, ink, fade) } }
 
     fun shadow(p: Piece, x: Float, y: Float, k: Float, up: Float = 0f) { val d = p.r * 2.5f * k; kit.draw(kit.soft, x + (.10f + up * .5f) * k, y - (.16f + up * .7f) * k, d * 1.12f, d * 1.08f, 0f, Color.BLACK, .75f / (1 + up)) }
     fun draw(p: Piece, stone: Stone, l: Look, mood: Mood, x: Float, y: Float, unit: Float, alpha: Float = 1f) {
-        cx = x; cy = y; val pop = if (l.born < 1f) MathUtils.lerp(.2f, 1f, l.born) + sin(l.born * MathUtils.PI) * .25f else 1f; k = unit * pop; fade = alpha; c = MathUtils.cosDeg(l.turn); s = MathUtils.sinDeg(l.turn); val r = p.r; val w = sin(l.swing); val boss = p.kind?.boss == true
+        cx = x; cy = y; val pop = if (l.born < 1f) MathUtils.lerp(.2f, 1f, l.born) + sin(l.born * MathUtils.PI) * .25f else 1f; k = unit * pop; fade = alpha; c = MathUtils.cosDeg(l.turn); s = MathUtils.sinDeg(l.turn); val r = p.r; slim = if (r < .4f) .74f else 1f; val w = sin(l.swing); val boss = p.kind?.boss == true
         // Limbs, beneath the thing itself.
         if (!p.mine && !p.shade) { val a = r * .86f; val n = min(.62f, .26f + r * .3f); val run = p.speed > .6f && mood != Mood.DIZZY
             for (m in intArrayOf(-1, 1)) {
                 val step = if (run) w * m * .16f else 0f; limb(m * r * .38f, -a * .82f, m * (r * .42f + .03f), -a - n * .42f + step, m * (r * .42f + .14f), -a - n * .62f + step)
                 when (mood) { Mood.SCARED, Mood.OUT -> limb(m * a, r * .1f, m * (a + n * .55f), r * .35f, m * (a + n * .5f + w * .1f), r * .4f + n * .8f); Mood.ANGRY -> limb(m * a, r * .1f, m * (a + n * .7f), r * .05f, m * (a + n * .1f), -r * .38f); Mood.DIZZY -> limb(m * a, 0f, m * (a + n * .6f), w * .12f * m, m * (a + n), -.05f + w * .2f * m); else -> limb(m * a, 0f, m * (a + n * .42f), -n * .34f, m * (a + n * .5f), -n * .75f + w * .04f) }
             } }
-        val pic = kit.picture(if (p.mine) "stone${stone.ordinal}" else p.kind!!.name.lowercase()); val z = r * 2.1f * k / max(pic.regionWidth, pic.regionHeight); kit.draw(pic, x, y, pic.regionWidth * z, pic.regionHeight * z, l.turn, Color.WHITE, alpha * if (p.shade) .5f else 1f)
+        val pic = kit.picture(if (p.mine) "stone${stone.ordinal}" else p.kind!!.name.lowercase()); val z = r * (if (p.kind == Kind.CLOVE) 2.75f else 2.1f) * k / max(pic.regionWidth, pic.regionHeight); kit.draw(pic, x, y, pic.regionWidth * z, pic.regionHeight * z, l.turn, Color.WHITE, alpha * if (p.shade) .5f else 1f)
         if (p.shade) return
         // The eyes, larger on small things.
-        val e = if (boss) r * .27f else max(.15f, r * .30f); val gap = e * 1.08f; val up = r * .12f; val ink = if (p.mine && stone == Stone.GO || p.kind in DARK) Ink.PAPER else Ink.DARK
+        val e = if (boss) r * .27f else if (r < .4f) r * .33f else max(.15f, r * .30f); val gap = e * 1.08f; val up = r * .12f; val ink = if (p.mine && stone == Stone.GO || p.kind in DARK) Ink.PAPER else Ink.DARK
         for (m in intArrayOf(-1, 1)) { val ox = m * gap; val px = x(ox, up); val py = y(ox, up); val d = 2 * e * k
             if (mood == Mood.OUT) { kit.draw(kit.disc, px, py, d * 1.12f, d * 1.12f, 0f, Ink.DARK, alpha); kit.draw(kit.disc, px, py, d, d, 0f, Color.WHITE, alpha); for (q in intArrayOf(-1, 1)) pen(ox - e * .55f, up - e * .55f * q, ox + e * .55f, up + e * .55f * q, e * .28f, Ink.DARK); continue }
             kit.draw(kit.disc, px + .02f * k, py - .03f * k, d * 1.16f, d * 1.16f, 0f, Ink.DARK, alpha * .9f); kit.draw(kit.disc, px, py, d, d, 0f, Color.WHITE, alpha)
