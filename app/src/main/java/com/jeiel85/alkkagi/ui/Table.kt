@@ -248,7 +248,7 @@ private fun Game(
             Text(if (over != null) "" else if (phase == Phase.MINE && !match.record.any && flicks == 0) "내 차례\n돌을 당겼다 놓으세요" else if (phase == Phase.MOVING) "" else phase.says,
                 m, color = CREAM.copy(alpha = .85f), fontSize = 15.sp, lineHeight = 20.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
-        val stop: @Composable () -> Unit = { IconButton(::hold, Modifier.size(48.dp)) { Icon(Icons.Outlined.Pause, "잠깐 멈춤", Modifier.size(26.dp), CREAM.copy(alpha = .9f)) } }
+        val stop: @Composable () -> Unit = { IconButton(::hold, Modifier.size(48.dp).semantics { contentDescription = "잠깐 멈춤" }) { Icon(Icons.Outlined.Pause, null, Modifier.size(26.dp), CREAM.copy(alpha = .9f)) } }
         // (What stands round the board comes up with the eye.)
         val up = Modifier.graphicsLayer { alpha = (risen() * 1.6f - .6f).coerceIn(0f, 1f) }
         if (wide) Row(Modifier.fillMaxSize()) {
