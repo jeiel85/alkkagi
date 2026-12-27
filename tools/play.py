@@ -46,7 +46,7 @@ def press(name):
     if APP not in sh("dumpsys window | grep mCurrentFocus", ok=False): clear()
     until(f"the button {name}", lambda: name in places(), 12); x, y = places()[name]; sh(f"input tap {round(x * W)} {round(y * H)}")
 def run():
-    m = re.match(r"run (\d+) (\w+) stones (\d+) things (\d+) score (\d+) gauge (\d+) at (\S*) of (\S*)", last("run"))
+    m = re.match(r"run (\d+) (\w+) stones (\d+) things (\d+) score (\d+) gauge (\d+) at (\S*) of ?(\S*)", last("run"))
     if m is None: return None
     spots = lambda s: [tuple(map(float, p.split(":"))) for p in s.split(",") if p]
     return dict(desk=int(m[1]), phase=m[2], stones=int(m[3]), things=int(m[4]), score=int(m[5]), gauge=int(m[6]), at=spots(m[7]), of=spots(m[8]))
