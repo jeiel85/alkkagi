@@ -1,9 +1,9 @@
-# 알까기 (가칭)
+# 알까기
 
 바둑판 위에서 돌을 튕겨 상대 돌을 판 밖으로 내보내는 놀이입니다. 컴퓨터와 한 번씩 번갈아 튕깁니다. 시간 제한이 없습니다.
 
 - 패키지: `com.jeiel85.alkkagi` (디버그는 `.debug`)
-- 이름은 가칭입니다. 이름과 패키지는 Play에 올리기 전에 정합니다(아직 올리지 않았습니다, [docs/PLAY_RELEASE.md](docs/PLAY_RELEASE.md)). GitHub에는 소스만 있고 APK는 내지 않습니다.
+- 이름과 패키지는 2026-12-27에 정했습니다. Google Play에는 아직 올리지 않았습니다([docs/PLAY_RELEASE.md](docs/PLAY_RELEASE.md)). GitHub에는 소스만 있고 APK는 내지 않습니다.
 
 ![화면](docs/screens.jpg)
 
