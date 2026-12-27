@@ -203,6 +203,8 @@ class Record(saved: String = "") {
     var won = 0; private set
     var lost = 0; private set
     var drawn = 0; private set
+    /** Whether a game was ever played to its end. */
+    val any get() = won + lost + drawn > 0
 
     init {
         val p = saved.split(";").map { it.toIntOrNull() }

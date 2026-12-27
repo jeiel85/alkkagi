@@ -2,6 +2,7 @@ package com.jeiel85.alkkagi
 
 import com.jeiel85.alkkagi.core.BOUNCE
 import com.jeiel85.alkkagi.core.Board
+import com.jeiel85.alkkagi.core.Breaks
 import com.jeiel85.alkkagi.core.DRAG
 import com.jeiel85.alkkagi.core.EACH
 import com.jeiel85.alkkagi.core.FASTEST
@@ -16,6 +17,9 @@ import com.jeiel85.alkkagi.core.THEM
 import com.jeiel85.alkkagi.core.TICK
 import com.jeiel85.alkkagi.core.best
 import com.jeiel85.alkkagi.core.choose
+import com.jeiel85.alkkagi.ui.LESSONS
+import com.jeiel85.alkkagi.ui.Match
+import com.jeiel85.alkkagi.ui.POWER
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -197,5 +201,59 @@ class CoreTest {
         repeat(7) { r.note(THEM) }; assertEquals(1, r.level); assertEquals(7, r.lost); assertEquals("1;1;4;7;1", r.log)
         val back = Record(r.log); assertEquals(r.log, back.log); assertEquals(1, back.level)
         for (bad in listOf("", "x", "2;2;0;0;0", "1;0;0;0;0", "1;6;0;0;0", "1;2;-1;0;0", "1;2;0;0", "1;2;0;0;0;0", "1;2;a;0;0", "1;2;0;0;9999999")) assertEquals(bad, "1;2;0;0;0", Record(bad).log)
+    }
+
+    @Test fun `a full-screen ad comes after the first two games, and not again for a while`() {
+        val b = Breaks(); assertFalse(b.due(0)); b.finished(); assertFalse(b.due(500)); b.finished(); assertTrue(b.due(500)); b.shown(500); b.finished()
+        assertFalse(b.due(501)); assertFalse(b.due(649)); assertTrue(b.due(650))
+    }
+
+    @Test fun `a flick is written down with what it leads to as it is made, and a game left with stones on their way is gone on with where they come to rest`() {
+        var board = "?"; var record = "?"; val m = Match(keep = { b, r -> board = b; record = r }); assertFalse("nothing was done yet", m.under)
+        assertTrue(m.board.flick(2, 0f, -90f)); assertNull(m.flicked()); assertTrue(m.board.moving); assertTrue(m.under); assertTrue(board.startsWith("1;$THEM;")); assertEquals("1;2;0;0;0", record)
+        // Opened again from what was written down, and left while the stones still slide: the same board either way.
+        val again = Match(board); assertTrue(again.under); assertEquals(board, again.board.log)
+        repeat(20) { m.board.step() }; assertTrue(m.board.moving); m.settle(); assertFalse(m.board.moving); assertEquals(board, m.board.log); assertTrue(m.under)
+        // Left at rest nothing changes; the turn that came next is still to be made.
+        m.settle(); assertEquals(board, m.board.log); assertEquals(THEM, m.board.turn)
+        // A new game leaves nothing of it, and the games counted as they were.
+        m.fresh(); assertFalse(m.under); assertEquals("", board); assertEquals(Board().log, m.board.log); assertEquals("1;2;0;0;0", record)
+    }
+
+    @Test fun `the flick that ends a game counts it at once, and there is nothing to go on with`() {
+        var board = "?"; var record = "?"; val before = Record("1;3;4;2;1")
+        val m = Match("1;0;3000.6600,5800.3000,-,-,-,5800.1000,-,-,-,-", before) { b, r -> board = b; record = r }; assertTrue(m.under)
+        assertTrue(m.board.flick(1, 0f, -120f)); assertEquals(ME, m.flicked()); assertTrue("still to be seen", m.board.moving); assertNull(m.board.winner)
+        assertEquals("", board); assertEquals("1;4;5;2;1", record); assertEquals(5, m.record.won); assertFalse(m.under)
+        m.settle(); assertEquals(ME, m.board.winner); assertFalse(m.under); assertEquals("the title is told by a new record, not by one that changed", 4, before.won)
+        m.fresh(); assertNull(m.board.winner); assertEquals("1;4;5;2;1", record)
+    }
+
+    @Test fun `wiping the record forgets the count and the opponent's level, and keeps the game under way`() {
+        var board = "?"; var record = "?"; val m = Match("", Record("1;5;12;9;2")) { b, r -> board = b; record = r }; assertTrue(m.record.any)
+        m.wipe(); assertEquals("1;2;0;0;0", record); assertEquals("", board); assertFalse(m.record.any); assertEquals(2, m.record.level)
+        m.board.flick(2, 0f, -90f); m.flicked(); val under = board; m.wipe(); assertEquals("a game under way is kept", under, board); assertTrue(m.under)
+        assertFalse(Record().any); assertTrue(Record("1;2;0;0;1").any); assertTrue(Record("1;1;0;1;0").any)
+    }
+
+    @Test fun `a new game begins with the board that was asked for, and that alone is nothing to go on with`() {
+        val from = "1;0;5000.3000,2000.7200,-,-,-,5000.1200,-,-,-,-"; val m = Match(from = from); assertEquals(from, m.board.log); assertFalse(m.under)
+        m.board.flick(1, 0f, 45f); m.flicked(); assertTrue(m.under); m.fresh(); assertEquals(from, m.board.log); assertFalse(m.under)
+    }
+
+    @Test fun `the flicks shown on the how-to-play page end as is said of them`() {
+        val ends = LESSONS.map { l -> val b = Board.of(l.mine, l.theirs); assertTrue(b.flick(0, -l.x * POWER, -l.y * POWER)); rest(b); Triple(b.stones[0].out, b.left(ME) - l.mine.size, b.left(THEM) - l.theirs.size) }
+        assertEquals(listOf(Triple(false, 0, 0), Triple(false, 0, -1), Triple(true, -1, 0)), ends)
+    }
+
+    /** The board new games begin with in the second part of tools/play.py (its FROM): one sure flick from the end, and yet one that a flick elsewhere and the computer's answer do not end. */
+    @Test fun `the board the check on the emulator begins with ends with its first stone's flick, and with no other`() {
+        val from = "1;0;5000.3200,3100.2400,6900.2400,2000.7200,8000.7200,5000.1400,-,-,-,-"; assertEquals(from, Board(from).log)
+        // Pulled straight back, a little askew and a little more or less far, as a finger does: always won, with every stone of mine left.
+        for (askew in -4..4) for (far in 19..25) { val b = Board(from); assertTrue(b.flick(0, askew * .25f * POWER, -far * POWER)); rest(b); assertEquals("$askew $far", ME, b.winner); assertEquals(EACH, b.left(ME)) }
+        for (seed in 1..300) {
+            val b = Board(from); val random = Random(seed); assertTrue(b.flick(3, (random.nextFloat() - .5f) * POWER, (7.5f + random.nextFloat()) * POWER)); rest(b); assertNull(b.winner); assertEquals(THEM, b.turn)
+            val s = choose(b, 2, random)!!; assertTrue(b.flick(s.stone, s.vx, s.vy)); rest(b); assertNull("seed $seed", b.winner); assertEquals(ME, b.turn)
+        }
     }
 }
