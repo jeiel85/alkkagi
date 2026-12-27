@@ -1,199 +1,135 @@
-"""Plays the game by touch on a 1080x2400 phone emulator and keeps screenshots.
+"""The whole game tried by touch on a phone or an emulator.
 
-python tools/play.py <debug apk> <re-signed release apk> <output folder> [play | shell]
-Two parts that do not need each other (CI runs them side by side): "play" is the table itself, opened at once and without ads (--ez play true --ez ads false);
-"shell" is what is around it (see tools/shell.py): the title and its pages, the pause, the ads, the release build. Without a part named, both.
-A flick is `input swipe` from one of my stones, back from where it is to go, and let go. The game is read from what the screen tells a screen reader
-("알까기 판: 내 돌 5, 상대 돌 4, 내 차례", and each stone where it stands) and from the app's own save.
-The script does not know how a flick will end (that depends on the pixels the emulator really touches and on the computer's hand):
-it checks that the screen and the save agree, that turns pass, and that a game comes to an end and is counted.
+python3 tools/play.py <debug apk> <release apk> <folder for pictures> [game | release]
+The game is one picture, so the debug build says to the log (tag "alkkagi") which screen is up ("screen PLAY NONE"), where its buttons are ("places 게임 시작:0.500,0.790|…", in parts of the screen),
+how the run stands when nothing moves ("run 1 AIM stones 4 things 3 score 0 gauge 0 at 0.50:0.72,... of 0.31:0.44,...": the desk, the phase, stones left, things on the desk, the score, the gauge of the fist,
+and where stones and things lie in parts of the screen) and what ads and shop do. The release build says nothing: there only pictures and the absence of a crash are looked at.
+"game" plays the debug build only, "release" opens the release build only (the two can run at the same time on two emulators); without a word both are done.
 """
-import math, re, subprocess, sys, time
+import re, subprocess, sys, threading, time
 from pathlib import Path
+DEBUG, RELEASE, OUT = sys.argv[1], sys.argv[2], Path(sys.argv[3]); PART = sys.argv[4] if len(sys.argv) > 4 else "both"; OUT.mkdir(parents=True, exist_ok=True)
+APP = "com.jeiel85.alkkagi"; PKG = APP + ".debug"; lines = []; begun = time.time()
 
-sys.path.insert(0, str(Path(__file__).parent)); import shell
+def adb(*a, raw=False, wait=120, ok=True):
+    r = subprocess.run(["adb", *a], capture_output=True, timeout=wait)
+    if ok and r.returncode: raise SystemExit(f"FAILED adb {' '.join(a)[:80]}: {r.stderr.decode(errors='replace')[:300]}")
+    return r.stdout if raw else r.stdout.decode("utf-8", "replace")
+def sh(c, **k): return adb("shell", c, **k)
+def shot(name): (OUT / f"{name}.png").write_bytes(adb("exec-out", "screencap", "-p", raw=True)); say(f"shot {name}")
+def say(s): print(f"{time.time() - begun:6.1f} {s}", flush=True)
+def fail(s): shot("failed"); say("FAILED " + s); print(sh("dumpsys window | grep -E 'mCurrentFocus|mFocusedApp'", ok=False), [(w, b) for w, b in nodes()][:12]); print("\n".join(lines[-40:])); raise SystemExit(1)
+def nodes():
+    """Words and places of what the system shows (the game itself is one picture without words)."""
+    xml = sh("uiautomator dump /data/local/tmp/u.xml >/dev/null 2>&1; cat /data/local/tmp/u.xml", ok=False)
+    return [(w, tuple(map(int, b))) for n in re.findall(r"<node [^>]*>", xml) for w in re.findall(r'(?:text|content-desc)="([^"]+)"', n) for b in re.findall(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', n)]
+def middle(b): sh(f"input tap {(b[0] + b[2]) // 2} {(b[1] + b[3]) // 2}")
+def clear():
+    """Closes what the system lays over a game at first: the note about the full screen, and a slow emulator's "isn't responding"."""
+    for _ in range(4):
+        b = next((b for w, b in nodes() if w in ("Got it", "Wait", "확인", "대기")), None)
+        if b is None: return
+        say("closed a note of the system"); middle(b); time.sleep(1)
+def listen():
+    p = subprocess.Popen(["adb", "logcat", "-v", "raw", "-s", "alkkagi:D"], stdout=subprocess.PIPE)
+    for l in p.stdout: lines.append(l.decode("utf-8", "replace").rstrip())
+def last(head): return next((l for l in reversed(lines) if l.startswith(head)), "")
+def until(what, test, wait=25):
+    end = time.time() + wait
+    while time.time() < end:
+        if (r := test()): return r
+        time.sleep(.1)
+    fail(f"waited {wait} s for {what}; screen: {last('screen')!r}, run: {last('run')!r}")
+def screen(want, wait=25): until(f"screen {want}", lambda: last("screen") == f"screen {want}", wait); time.sleep(.25)
+def places(): return {n: (float(x), float(y)) for n, x, y in re.findall(r"([^|:]+):([\d.]+),([\d.]+)", last("places").removeprefix("places "))}
+def press(name):
+    if APP not in sh("dumpsys window | grep mCurrentFocus", ok=False): clear()
+    until(f"the button {name}", lambda: name in places(), 12); x, y = places()[name]; sh(f"input tap {round(x * W)} {round(y * H)}")
+def run():
+    m = re.match(r"run (\d+) (\w+) stones (\d+) things (\d+) score (\d+) gauge (\d+) at (\S*) of (\S*)", last("run"))
+    if m is None: return None
+    spots = lambda s: [tuple(map(float, p.split(":"))) for p in s.split(",") if p]
+    return dict(desk=int(m[1]), phase=m[2], stones=int(m[3]), things=int(m[4]), score=int(m[5]), gauge=int(m[6]), at=spots(m[7]), of=spots(m[8]))
+def flick(a, dx, dy, ms=350):
+    """Pulls the stone at `a` back as far as it goes and lets go, so that it flies towards (dx, dy)."""
+    x, y = a[0] * W, a[1] * H; l = (dx * dx + dy * dy) ** .5; far = .36 * W; n = len(lines); sh(f"input swipe {round(x)} {round(y)} {round(min(W - 4, max(4, x - dx / l * far)))} {round(min(H - 4, max(4, y - dy / l * far)))} {ms}")
+    # (What stands on the desk is told again when everything lies still and it is the player's turn, or the desk is over.)
+    until("everything to lie still", lambda: any(s.startswith("run ") for s in lines[n:]), 40)
+def desk():
+    """One desk: the stone and the thing nearest to one another, again and again; the fist when it is ready."""
+    until("the player's turn", lambda: (r := run()) and r["phase"] == "AIM", 30); time.sleep(1.2); n = 0
+    while (r := run())["phase"] == "AIM" and n < 60:
+        n += 1
+        if "쾅" in places(): k = len(lines); press("쾅"); until("the fist to have struck", lambda: any(s.startswith("run ") for s in lines[k:]), 40); continue
+        a, b = min(((s, t) for s in r["at"] for t in r["of"]), key=lambda q: ((q[0][0] - q[1][0]) * W) ** 2 + ((q[0][1] - q[1][1]) * H) ** 2); flick(a, (b[0] - a[0]) * W, (b[1] - a[1]) * H)
+    say(f"the desk is over after {n} flicks: {last('run')[:60]}"); return run()["phase"]
+def waste():
+    """Flicks one's own stones off the desk."""
+    until("the player's turn", lambda: (r := run()) and r["phase"] == "AIM", 30); time.sleep(1.2)
+    for _ in range(40):
+        r = run()
+        if r["phase"] != "AIM": break
+        flick(max(r["at"], key=lambda s: s[1]), 0, 1)
+    assert run()["phase"] == "LOST", last("run")
+def kept(name): m = re.search(rf'name="{name}">([^<]*)<', sh(f"run-as {PKG} cat shared_prefs/desk.xml", ok=False)); return m and m[1]
+def crashed(): return re.search(r"FATAL EXCEPTION.*|signal \d+ \(SIG.*|ANR in com\.jeiel85.*", adb("logcat", "-d", "-b", "main,crash,system", "-t", "3000"))
+def start(*extra): sh(f"am start -W -n {PKG}/{APP}.MainActivity " + " ".join(extra))
 
-DEBUG, RELEASE, OUT = sys.argv[1], sys.argv[2], Path(sys.argv[3]); PART = sys.argv[4] if len(sys.argv) > 4 else ""
-PKG = "com.jeiel85.alkkagi.debug"
-ENDS = ("이겼어요", "졌어요", "비겼어요")
-# The board new games begin with in the second part: my first stone stands under their only one, which is near the edge. (CoreTest checks that it ends as is said here.)
-FROM = "1;0;5000.3200,3100.2400,6900.2400,2000.7200,8000.7200,5000.1400,-,-,-,-"
-OUT.mkdir(parents=True, exist_ok=True)
+adb("logcat", "-c"); threading.Thread(target=listen, daemon=True).start()
+sh("settings put secure immersive_mode_confirmations confirmed", ok=False)
+# (A slow emulator's launcher likes to stop answering, and says so over the game. What happens to the game itself is read from the log: crashed().)
+sh("settings put global hide_error_dialogs 1", ok=False)
+# (An emulator that draws without a graphics card is slow: with fewer points the same screen goes several times as fast. A phone is left as it is.)
+if "sdk" in sh("getprop ro.product.model").lower(): sh("wm size 720x1600; wm density 280"); time.sleep(3)
+size = re.findall(r"(\d+)x(\d+)", sh("wm size"))[-1]; W, H = map(int, size)
+adb("uninstall", PKG, ok=False); adb("install", "-r", "-g", DEBUG, wait=240); start("--ei seed 11")
+screen("TITLE NONE", 60); clear(); shot("title")
 
-def adb(*a, raw=False, wait=240):
-    # A command the emulator never answers is named at once, instead of holding the whole run until its time is up.
-    try: r = subprocess.run(["adb", *a], capture_output=True, check=True, timeout=wait).stdout
-    except subprocess.TimeoutExpired: print(f"FAILED adb {' '.join(a)[:90]} gave no answer in {wait} s", flush=True); raise
-    return r if raw else r.decode("utf-8", "replace")
-def sh(c): return adb("shell", c)
-def shot(name): (OUT / f"{name}.png").write_bytes(adb("exec-out", "screencap", "-p", raw=True)); print("shot", name, flush=True)
-def save(): return sh(f"run-as {PKG} cat shared_prefs/play.xml 2>/dev/null || true")
-def screen(tries=3):
-    xml = sh("uiautomator dump /data/local/tmp/u.xml >/dev/null 2>&1; cat /data/local/tmp/u.xml 2>/dev/null; rm -f /data/local/tmp/u.xml")
-    # Another app of the emulator that hangs puts its dialog over the game: it is told to wait, and the screen is read again.
-    m = re.search(r'text="Wait"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml)
-    if not m or not tries: return xml
-    x0, y0, x1, y1 = map(int, m.groups()); sh(f"input tap {(x0 + x1) // 2} {(y0 + y1) // 2}"); time.sleep(1)
-    return screen(tries - 1)
-def tap(p): sh(f"input tap {int(p[0])} {int(p[1])}"); time.sleep(.6)
-def check(ok, what, seconds=8):
-    """ok may be a function: it is then asked again for a few seconds. Stones take a moment to stop and the computer takes its time."""
-    if callable(ok):
-        end = time.time() + seconds; good = ok()
-        while not good and time.time() < end: time.sleep(.5); good = ok()
-        ok = good
-    print("ok" if ok else "FAILED", what, flush=True)
-    if not ok:
-        shot("failed"); xml = screen(); (OUT / "failed.xml").write_text(xml, "utf-8")
-        print("on the screen:", re.findall(r'(?:text|content-desc)="([^"]+)"', xml)[:40], "| saved:", kept(), record(), flush=True)
-        raise SystemExit(what)
-def box(words, xml=None):
-    """Where the thing on the screen is that says exactly these words, or None."""
-    m = re.search(rf'(?:text|content-desc)="{re.escape(words)}"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml or screen())
-    return tuple(int(m[k]) for k in (1, 2, 3, 4)) if m else None
-def find(words, xml=None):
-    b = box(words, xml); return ((b[0] + b[2]) / 2, (b[1] + b[3]) / 2) if b else None
-def said(xml=None): return re.findall(r'(?:text|content-desc)="([^"]+)"', xml or screen())
-def table(xml=None):
-    """The game as the screen tells it: stones left on each side, what is going on, where the play area is, and where each stone stands (the middle of it)."""
-    xml = xml or screen()
-    m = re.search(r'content-desc="알까기 판: 내 돌 (\d+), 상대 돌 (\d+), ([^"]+)"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml)
-    if not m: return None
-    def stones(whose):
-        return [((int(s[2]) + int(s[4])) / 2, (int(s[3]) + int(s[5])) / 2, int(s[4]) - int(s[2])) for s in re.finditer(rf'content-desc="{whose} (\d+)"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml)]
-    return {"mine": int(m[1]), "theirs": int(m[2]), "is": m[3], "box": tuple(int(m[k]) for k in (4, 5, 6, 7)), "my": stones("내 돌"), "their": stones("상대 돌")}
-def kept():
-    """The board as last written down: whose turn, and how many stones each side has on it. A game that is over, or never begun, has nothing written."""
-    m = re.search(r'name="board">([^<]*)<', save())
-    if not m or not m[1].startswith("1;"): return None
-    p = m[1].split(";"); places = p[2].split(",")
-    return {"turn": int(p[1]), "mine": sum(1 for v in places[:5] if v != "-"), "theirs": sum(1 for v in places[5:] if v != "-"), "raw": m[1]}
-def record():
-    m = re.search(r'name="record">([^<]*)<', save()); p = (m[1] if m else "1;2;0;0;0").split(";")
-    return {"level": int(p[1]), "won": int(p[2]), "lost": int(p[3]), "drawn": int(p[4])}
-def sound(): return (re.search(r'name="sound" value="(\w+)"', save()) or [0, "true"])[1]
-def start(fresh=False):
-    """Starts the game at the table, without ads: as it was left, or `fresh` with nothing written down at all. Gives the screen as it came up."""
+def game():
+    for name, over_ in (("필통", "SHOP"), ("모은 것", "BOOK"), ("놀이 방법", "HOW"), ("만든 이들", "CREDITS"), ("설정", "SETTINGS")):
+        press(name); screen(f"TITLE {over_}"); shot(over_.lower())
+        if over_ == "SHOP": press("알"); time.sleep(.5); shot("stones")
+        if over_ != "SETTINGS": press("돌아가기") if over_ == "SHOP" else sh("input keyevent 4"); screen("TITLE NONE")
+    press("소리"); until("sound off", lambda: kept("sound") == "off", 8); press("소리"); until("sound on", lambda: kept("sound") == "on", 8)
+    press("기록 지우기"); screen("TITLE WIPE"); press("그만두기"); screen("TITLE SETTINGS"); sh("input keyevent 4"); screen("TITLE NONE"); say("pages and the back key work")
+
+    press("게임 시작"); screen("PLAY NONE"); until("the first desk", lambda: run() and run()["phase"] == "AIM", 30); time.sleep(1); shot("play")
+    sh("input keyevent 4"); screen("PLAY PAUSE"); shot("pause"); press("계속하기"); screen("PLAY NONE")
+    sh("input keyevent 3"); time.sleep(1.5); start(); until("the game to be in front again", lambda: APP in sh("dumpsys window | grep mCurrentFocus", ok=False), 20); time.sleep(2.5); screen("PLAY PAUSE", 15); press("계속하기"); screen("PLAY NONE"); say("pausing, leaving and coming back work")
+    for go in range(4):
+        if desk() == "WON": break
+        say("lost at the first desk: once more"); screen("PLAY LOST", 40); press("끝내기"); screen("PLAY RESULT", 40); time.sleep(1); press("다시 하기"); screen("PLAY NONE", 60); time.sleep(1)
+    else: fail("the first desk was lost four times")
+    assert run()["score"] > 0 and run()["things"] == 0, last("run"); screen("PLAY LEARN", 40); time.sleep(1); shot("learn"); sh("input keyevent 4"); screen("PLAY PAUSE"); press("계속하기"); screen("PLAY LEARN"); time.sleep(1)
+    press(next(n for n in places() if n.startswith("재주"))); screen("PLAY NONE"); until("the second desk", lambda: run()["desk"] == 2 and run()["phase"] == "AIM", 30); time.sleep(1.5); shot("desk2"); waste(); screen("PLAY LOST", 40); time.sleep(.6); shot("lost")
+    # Going on for an ad, if one came (that is up to the network): the test ad is watched, closed, and the desk goes on.
+    until("an answer of the ads", lambda: any(l.startswith("ads reward") for l in lines), 40); say(last("ads reward"))
+    if "알 더" in places():
+        press("알 더"); until("the ad", lambda: last("ads reward shown") or last("ads reward closed"), 20); say("an ad is up"); time.sleep(4); shot("ad")
+        end = time.time() + 75
+        while time.time() < end and not last("ads reward closed"):
+            if last("ads reward earned"):
+                b = next((b for w, b in nodes() if re.search("close|skip|닫기|dismiss", w, re.I)), None)
+                if b: middle(b)
+                else: sh("input keyevent 4")
+            time.sleep(2)
+        until("the ad to be closed", lambda: last("ads reward closed"), 5); say(last("ads reward closed"))
+        if last("ads reward closed").endswith("true"): screen("PLAY NONE", 15); until("three more stones", lambda: run()["phase"] == "AIM" and run()["stones"] == 3, 30); shot("revived"); waste(); screen("PLAY RESULT", 40)
+        else: screen("PLAY LOST", 15); press("끝내기")
+    else: press("끝내기")
+    screen("PLAY RESULT", 40); time.sleep(1.2); shot("result"); save = kept("save"); say(f"kept: {save}"); assert save and save.startswith("3;") and int(save.split(";")[1]) > 0, save
+    press("다시 하기"); screen("PLAY NONE", 20); press("멈춤"); screen("PLAY PAUSE"); press("처음 화면으로"); screen("TITLE NONE"); assert "이어 하기" in places(), places(); shot("going"); press("이어 하기"); screen("PLAY NONE")
+    sh(f"am force-stop {PKG}"); start(); screen("TITLE NONE", 60); assert kept("save") == save, (kept("save"), save); say("a run left, gone on with, and the record after a restart are right")
+    if (c := crashed()): fail(c[0])
     sh(f"am force-stop {PKG}")
-    if fresh: subprocess.run(["adb", "shell", f"run-as {PKG} sh -c 'rm -f shared_prefs/play.xml'"], check=True)
-    sh(f"am start -W -n {PKG}/com.jeiel85.alkkagi.ui.MainActivity --ez play true --ez ads false"); began = time.time(); xml = screen()
-    while not table(xml):
-        if time.time() - began > 40: check(False, "the game came up")
-        xml = screen()
-    return xml
-def flick(stone, towards, strength=.7):
-    """Pulls one of my stones back from a point and lets go. `strength` 1 is as hard as can be: a pull of 30 marks, a stone being 9.2 marks across."""
-    x, y, across = stone; dx, dy = towards[0] - x, towards[1] - y; d = math.hypot(dx, dy) or 1; pull = strength * 30 * across / 9.2
-    sh(f"input swipe {int(x)} {int(y)} {int(x - dx / d * pull)} {int(y - dy / d * pull)} 500")
-def mine(seconds=40):
-    """Waits for my turn or the end of the game, and gives the table then."""
-    end = time.time() + seconds; t = table()
-    while time.time() < end and not (t and (t["is"] == "내 차례" or t["is"] in ENDS)): time.sleep(.7); t = table()
-    return t
 
-if PART in ("", "play"):
-    adb("install", "-r", DEBUG)
-    sh("settings put global hide_error_dialogs 1")  # dialogs about other apps of the emulator would cover the game
-    sh("cmd overlay enable com.android.internal.systemui.navbar.gestural || true"); time.sleep(3)
-    def settle(limit=90):
-        """For a minute or so after the emulator says it is up it is still busy starting its own apps. The game is started once the processors are mostly idle."""
-        def idle():
-            try: a = [int(v) for v in sh("head -1 /proc/stat").split()[1:9]]; time.sleep(2); b = [int(v) for v in sh("head -1 /proc/stat").split()[1:9]]
-            except (ValueError, subprocess.CalledProcessError): return None
-            d = [y - x for x, y in zip(a, b)]; return d[3] / max(1, sum(d))
-        began = time.time(); share = idle()
-        while share is not None and share < .6 and time.time() - began < limit: time.sleep(3); share = idle()
-        print("how busy the emulator is could not be read" if share is None else f"the emulator was {share:.0%} idle after {time.time() - began:.0f} s", flush=True)
+def release():
+    spot = places()["게임 시작"][1]; sh(f"am force-stop {PKG}"); adb("uninstall", APP, ok=False); adb("install", "-r", RELEASE, wait=240); sh(f"am start -W -n {APP}/.MainActivity"); time.sleep(9); clear(); shot("release-title")
+    x, y = .5, spot; sh(f"input tap {round(x * W)} {round(y * H)}"); time.sleep(6); x, y = round(W * .5), round(H * .72); sh(f"input swipe {x} {y} {x} {round(y + W * .3)} 300"); time.sleep(3); shot("release-play")
+    a, b = ((OUT / f"release-{n}.png").stat().st_size for n in ("title", "play")); assert min(a, b) > 300_000, f"pictures of the release build are nearly empty: {a}, {b}"
+    assert APP in sh("dumpsys activity activities | grep -m1 ResumedActivity"), "the release build is not in front"
+    if (c := crashed()): fail(c[0])
 
-    # A new game: five stones a side, my turn, and a line that says what to do.
-    settle(); xml = start(fresh=True); shot("1-start"); t = table(xml); words = said(xml)
-    check(t["mine"] == t["theirs"] == 5 and t["is"] == "내 차례" and len(t["my"]) == 5 and len(t["their"]) == 5, f"five stones a side and my turn: {t}")
-    check(all(y > t["their"][0][1] for _, y, _ in t["my"]), "my stones are below theirs")
-    check(any("당겼다 놓으세요" in w for w in words) and "내 돌 5개" in words and "상대 돌 5개" in words and "상대 실력 2/5" in words, f"it says what to do, the stones left, and how steady the other hand is: {words}")
-    check(find("잠깐 멈춤", xml) is not None, "the button that stops the game is there")
-
-    # A pull too short is no flick. A real one sets the stones going, and then it is the other side's turn, and mine again.
-    s = t["my"][2]; sh(f"input swipe {int(s[0])} {int(s[1])} {int(s[0])} {int(s[1] + s[2] * .15)} 300"); time.sleep(1)
-    t2 = table(); check(t2["is"] == "내 차례" and kept() is None, "a pull too short to mean a flick does nothing")
-    # (What the screen says while stones move cannot be read reliably: the screen reader's view is only handed out once the screen has been quiet for a moment.
-    #  A flick is known by what it writes down: the board it leads to, with the other side's turn, the moment it is made.)
-    flick(t["my"][2], t["their"][2], .6)
-    check(lambda: kept() is not None or (table() or {}).get("is") in ENDS, f"my flick is written down at once, with what it leads to: {kept()}", 6); shot("2-flicked")
-    t = mine(); check(t and (t["is"] == "내 차례" or t["is"] in ENDS), f"the computer flicks, and it is my turn again: {t}")
-    if t["is"] == "내 차례":
-        check(lambda: (lambda k: k and k["turn"] == 0 and (k["mine"], k["theirs"]) == (table()["mine"], table()["theirs"]))(kept()), f"what is written down agrees with the screen: {kept()}")
-        check(not any("당겼다 놓으세요" in w for w in said()), "the line that says what to do is gone after a flick")
-        # Closed and opened again, the game goes on from where it was.
-        before = kept(); xml = start(); t = table(xml); check((t["mine"], t["theirs"], t["is"]) == (before["mine"], before["theirs"], "내 차례"), f"closed and opened again, it is the same game: {t}")
-
-    # The stopped game: the rules and the sound, and a new game only by way of the title.
-    def hold(): tap(find("잠깐 멈춤")); check(lambda: "계속하기" in said(), "the game is stopped")
-    hold(); shot("3-paused"); tap(find("놀이 방법")); check(lambda: any("번갈아 튕겨요" in w for w in said()), "the rules open"); shot("3-rules"); tap(find("닫기")); check(lambda: not any("번갈아 튕겨요" in w for w in said()) and "계속하기" in said(), "and close")
-    tap(find("소리")); check(lambda: sound() == "false", "the sound can be turned off, and that is kept"); tap(find("소리")); check(lambda: sound() == "true", "and on again")
-    tap(find("계속하기")); check(lambda: "계속하기" not in said() and table() is not None, "the game goes on")
-
-    # The computer waits while the game is stopped: stopped as soon as my flick is made, nothing more is written down until the game goes on. Left like that, it is gone on with where the stones came to rest.
-    if (mine() or {}).get("is") == "내 차례":
-        t = table(); stop = find("잠깐 멈춤"); games = record(); raw = (kept() or {}).get("raw"); flick(t["my"][-1], t["their"][-1], .35); sh(f"input tap {int(stop[0])} {int(stop[1])}")
-        check(lambda: "계속하기" in said(), "stopped right after a flick of mine"); k = kept()
-        if k and record() == games:
-            check(k["raw"] != raw, f"the flick was written down: {k}")
-            if k["turn"] == 1:
-                time.sleep(4); check(kept() == k, "the computer waits while the game is stopped")
-                tap(find("처음 화면으로")); check(lambda: "이어 하기" in said() and "새로 하기" in said(), "the title offers to go on and a new game"); time.sleep(1.2); shot("4-title"); check(kept() == k, "nothing was flicked meanwhile")
-                tap(find("이어 하기")); t = mine(); check(t and (kept() is None or kept()["raw"] != k["raw"]), f"gone on with, the computer makes its flick: {t}")
-
-    # A whole game: each turn, the first of my stones at the nearest of theirs. However it ends, it ends, and it is counted.
-    if (table() or {}).get("is") in ENDS: tap(find("한 판 더")); time.sleep(1)
-    before = record(); turns = 0; t = mine()
-    while t and t["is"] == "내 차례" and turns < 60:
-        a = t["my"][turns % len(t["my"])]; b = min(t["their"], key=lambda s: math.hypot(s[0] - a[0], s[1] - a[1])); flick(a, b, .75); turns += 1; time.sleep(1.5); t = mine()
-    check(t and t["is"] in ENDS, f"the game came to an end after {turns} of my flicks: {t}"); time.sleep(1); shot("5-over"); words = said()
-    after = record(); how = ENDS.index(t["is"])
-    check(lambda: (record()["won"] - before["won"], record()["lost"] - before["lost"], record()["drawn"] - before["drawn"]) == ((1, 0, 0), (0, 1, 0), (0, 0, 1))[how], f"the game is counted: {before} -> {record()}")
-    check(lambda: record()["level"] == max(1, min(5, before["level"] + (1, -1, 0)[how])) and kept() is None, f"the next hand is steadier after a win and shakier after a loss, and the board that is over is not kept: {record()}")
-    check(t["is"] in words and "한 판 더" in words and "처음 화면으로" in words and any(w.startswith("이긴 판") for w in words), f"the end says who won, how the games have gone, and offers another: {words}")
-    print("the game ended:", t["is"], "after", turns, "flicks of mine", flush=True)
-    tap(find("한 판 더")); check(lambda: (lambda t: t and t["mine"] == t["theirs"] == 5 and t["is"] == "내 차례")(table()), "another game begins with five stones a side")
-
-    # A new game in the middle of one gives up the board, and the games counted stay as they are.
-    t = table(); flick(t["my"][0], t["their"][-1], .5); check(lambda: kept() is not None, "a game is under way"); mine(); games = record()
-    if kept():
-        hold(); tap(find("처음 화면으로")); check(lambda: "새로 하기" in said(), "the title offers a new game"); time.sleep(1.2); tap(find("새로 하기"))
-        check(lambda: (lambda t: t and t["mine"] == t["theirs"] == 5 and t["is"] == "내 차례")(table()) and kept() is None and record() == games, f"a new game begins with five stones a side, and nothing more is counted: {games}")
-
-    # Other shapes of screen: on its side, a short window, a narrow one, and large letters. The board and the button that stops the game stay on the screen, and a stone can still be flicked.
-    def fits(what, width, height):
-        xml = start(); t = table(xml); x0, y0, x1, y1 = t["box"]
-        check(0 <= x0 < x1 <= width and 0 <= y0 < y1 <= height, f"{what}: the table is on the screen: {t['box']}")
-        for x, y, across in t["my"] + t["their"]: check(x0 <= x - across / 2 and x + across / 2 <= x1 and y0 <= y - across / 2 and y + across / 2 <= y1 and across >= 30, f"{what}: a stone is on the table and large enough to take hold of: {(x, y, across)}")
-        b = box("잠깐 멈춤", xml); check(b and 0 <= b[0] < b[2] <= width and 0 <= b[1] < b[3] <= height and b[2] - b[0] >= 80 and b[3] - b[1] >= 80, f"{what}: the button that stops the game is on the screen and large enough to touch: {b}")
-        if t["is"] == "내 차례":
-            before = (kept() or {}).get("raw"); games = record(); flick(t["my"][0], t["their"][0], .5)
-            check(lambda: (kept() or {}).get("raw") != before or record() != games, f"{what}: a stone can still be flicked", 6); mine()
-        shot(what.replace(" ", "-"))
-    sh("settings put system accelerometer_rotation 0; settings put system user_rotation 1"); time.sleep(2); fits("on its side", 2400, 1080)
-    sh("settings put system user_rotation 0"); time.sleep(2)
-    sh("wm size 1080x1300"); time.sleep(2); fits("short window", 1080, 1300)
-    sh("wm size 720x1600"); time.sleep(2); fits("narrow window", 720, 1600)
-    sh("wm size reset; settings put system font_scale 1.3"); time.sleep(2); fits("large letters", 1080, 2400)
-    sh("settings put system font_scale 1.0"); time.sleep(2)
-    # Other apps on the emulator crash too, so keep every trace but judge only by this game's.
-    crashes = adb("logcat", "-b", "crash", "-d"); (OUT / "crashes.txt").write_text(crashes, "utf-8"); check(f"Process: {PKG}" not in crashes and f">>> {PKG} <<<" not in crashes, "the game never crashed")
-
-if PART in ("", "shell"):
-    def stone(n):
-        """Where my n-th stone stands, once it is my turn."""
-        t = mine(); check(t is not None and t["is"] == "내 차례" and len(t["my"]) >= n, f"it is my turn, and my stone {n} is on the board: {t}"); return t["my"][n - 1]
-    def begin():
-        # The stone at the lower left is flicked a little way down: that ends nothing.
-        x, y, across = stone(4); flick((x, y, across), (x, y + across), .27); check(lambda: kept() is not None, "a flick was written down")
-    def finish():
-        x, y, across = stone(1); flick((x, y, across), (x, y - across), .73); check(lambda: "이겼어요" in said(), "their last stone is off the board: the game is won", 15)
-    def released():
-        # (The release build begins with the board players have.)
-        t = mine(); check(t is not None and t["mine"] == t["theirs"] == 5 and t["is"] == "내 차례", f"the release build starts a new game: {t}"); was = t["my"]
-        flick(t["my"][2], t["their"][2], .6); time.sleep(1.5); t = mine(); check(t is not None and (t["is"] == "내 차례" or t["is"] in ENDS) and t["my"] != was, f"the release build plays a turn each: {t}")
-    shell.run(shell.Game(tag="alkkagi", name="알까기", out=OUT, debug=DEBUG, release=RELEASE, how=["번갈아 튕겨요", "더 정확해지고"], rules="내 돌(검은 돌)을", begin=begin, finish=finish, again="한 판 더", counts=False,
-                         own=f"--es from '{FROM}'", playing=lambda xml: table(xml) is not None, released=released))
-print("all good", flush=True)
+if PART != "release": game()
+if PART != "game": release()
+say("everything passed")

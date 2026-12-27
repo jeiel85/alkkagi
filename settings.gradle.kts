@@ -4,4 +4,6 @@ dependencyResolutionManagement {
   repositories { google(); mavenCentral() }
 }
 rootProject.name = "alkkagi"
+include(":game")
+include(":desktop")
 include(":app")
