@@ -17,12 +17,15 @@ import com.badlogic.gdx.utils.TimeUtils
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.pow
 
 /** The colours of the game: see art/STYLE.md. */
 object Ink {
     val NIGHT = Color.valueOf("1A171F"); val DARK = Color.valueOf("2B2731"); val CREAM = Color.valueOf("FFF0CC"); val PAPER = Color.valueOf("FFFBF0"); val RED = Color.valueOf("DD3F2B"); val GOLD = Color.valueOf("FFC83A")
     val GREEN = Color.valueOf("3C8757"); val BLUE = Color.valueOf("2E5AA0"); val ASH = Color.valueOf("A9A39F"); val CARD = Color.valueOf("5E4B42")
 }
+
+private val EDGE = floatArrayOf(1f, 0f, .7f, .7f, 0f, 1f, -.7f, .7f, -1f, 0f, -.7f, -.7f, 0f, -1f, .7f, -.7f)
 
 /** Pictures, letters and simple shapes. Lengths are in the units of the camera in use. */
 class Kit : Disposable {
@@ -105,7 +108,8 @@ class Kit : Disposable {
         if (within > 0f && layout.width > within) { f.data.setScale(scale * within / layout.width); layout.setText(f, s, Color.WHITE, 0f, Align.left, false) }
         val left = when { align and Align.right != 0 -> x - layout.width; align and Align.left != 0 -> x; else -> x - layout.width / 2 }
         val up = y + f.capHeight / 2
-        if (shade != null) { layout.setText(f, s, Color(shade.r, shade.g, shade.b, shade.a * alpha), 0f, Align.left, false); f.draw(batch, layout, left + high * .035f, up - high * .075f) }
+        // (A dark edge all round, so that words are read on whatever lies behind them, and a little depth below. The nine copies lie over one another: together they cover as much as the words themselves, also while these fade.)
+        if (shade != null) { layout.setText(f, s, Color(shade.r, shade.g, shade.b, 1f - (1f - min(1f, shade.a * alpha)).toDouble().pow(1.0 / 9).toFloat()), 0f, Align.left, false); val e = high * .048f; for (k in EDGE.indices step 2) f.draw(batch, layout, left + EDGE[k] * e, up + EDGE[k + 1] * e); f.draw(batch, layout, left + high * .02f, up - high * .095f) }
         layout.setText(f, s, Color(color.r, color.g, color.b, color.a * alpha), 0f, Align.left, false); f.draw(batch, layout, left, up)
         val w = layout.width; f.data.setScale(1f); return w
     }
