@@ -19,4 +19,30 @@ class SaveTest {
     }
     @Test fun `everything has words of its own`() { for (said in listOf(Place.entries.map { Words.name(it) }, Kind.entries.map { Words.name(it) }, Trick.entries.map { Words.name(it) }, Trick.entries.map { Words.effect(it) }, Gear.entries.map { Words.name(it) }, Gear.entries.map { Words.effect(it, 1) }, Stone.entries.map { Words.name(it) }, Stone.entries.map { Words.effect(it) })) { assertEquals(said.size, said.toSet().size); assertTrue(said.none { it.isBlank() }) } }
     @Test fun `no ad before the second run is over nor soon after another`() { val b = Breaks(); assertFalse(b.due(1000)); b.finished(); assertFalse(b.due(1000)); b.finished(); assertTrue(b.due(1000)); b.shown(1000); assertFalse(b.due(1179)); assertTrue(b.due(1180)) }
+
+    @Test fun `a run goes on just as it stood`() {
+        var won = 0; var lost = 0; var lines = 0
+        for (seed in 1..8) {
+            val gear = IntArray(Gear.entries.size) { minOf(seed % 3, Gear.entries[it].most) }; val r = Run(seed, gear, Stone.entries[seed % Stone.entries.size]); val who = Player(if (seed % 3 == 0) Bot.MASH else Bot.CASUAL, seed); var n = 0
+            fun Run.lies() = world.pieces.map { listOf(it.id, it.kind, it.x, it.y, it.r, it.mass, it.hold, it.wait, it.turn) }
+            fun same(): Run {
+                lines++; val q = Run.read(r.line)!!; assertEquals(r.line, q.line); assertEquals(r.phase, q.phase); assertEquals(r.lies(), q.lies()); assertSame(r.world.desk, q.world.desk); assertEquals(r.stones, q.stones); assertEquals(r.full, q.full); assertEquals(r.power, q.power, 0f); assertEquals(r.ready, q.ready); for (t in Trick.entries) assertEquals(r[t], q[t])
+                assertEquals("the same dice every time", q.offers(), Run.read(r.line)!!.offers()); return Run.read(r.line)!!
+            }
+            while (!r.lost && r.desk < 12 && n++ < 400) {
+                if (r.phase == Phase.WON) { won++; same(); r.offers().firstOrNull()?.let(r::add); same().next(); r.next(); r.events.clear(); continue }
+                val q = same(); if (r.ready) { r.bang(); q.bang() } else { val s = who.shot(r)!!; r.flick(s.stone, s.vx, s.vy); q.flick(q.world.pieces.first { it.id == s.stone.id }, s.vx, s.vy) }
+                // The same flick ends the same way (what the things then do is up to other dice).
+                while (r.phase == Phase.ROLL) r.step(1f / 60); while (q.phase == Phase.ROLL) q.step(1f / 60); assertEquals(r.phase, q.phase); assertEquals(r.score, q.score); assertEquals(r.gauge, q.gauge); if (r.phase == Phase.THEIRS) assertEquals(r.lies(), q.lies()); while (r.moving) r.step(1f / 60); r.events.clear()
+            }
+            if (r.lost) { lost++; val q = same(); q.revive(); assertEquals(Phase.AIM, q.phase); assertEquals(Rules.MORE, q.stones) }
+        }
+        assertTrue("won $won", won > 10); assertTrue("lost $lost", lost > 2); assertTrue("lines $lines", lines > 60)
+    }
+    @Test fun `a line of a run that makes no sense is not believed`() {
+        val good = Run(7).line; assertNotNull(Run.read(good)); val p = good.split(";"); val first = p[17].split("/")[0].split(",")
+        fun with(i: Int, v: String) = p.toMutableList().also { it[i] = v }.joinToString(";")
+        fun piece(i: Int, v: String) = with(17, (listOf(first.toMutableList().also { it[i] = v }.joinToString(",")) + p[17].split("/").drop(1)).joinToString("/"))
+        for (bad in listOf("", "x", "$good;1", with(0, "2"), with(1, "0"), with(2, "1"), with(2, "2"), with(2, "3"), with(2, "9"), with(3, "7"), with(4, "-1"), with(4, "99"), with(11, "2"), with(12, "1"), with(13, "1"), with(14, "0"), with(14, p[14].replaceFirst("0", "99")), with(15, p[15] + ",0"), with(16, "1"), with(17, ""), with(17, p[17] + "/" + p[17].split("/")[0]), piece(1, "99"), piece(3, "NaN"), piece(3, "44"), piece(5, "0"), piece(6, "-1"))) assertNull(bad, Run.read(bad))
+    }
 }

@@ -50,6 +50,10 @@ class World(val desk: Desk, private val tricks: IntArray) {
     val pieces = ArrayList<Piece>()
     val events = ArrayList<Event>()
     private var next = 1
+    /** The number the next piece gets. */
+    val last get() = next
+    /** Puts back on the desk what was written down. */
+    fun back(all: List<Piece>, last: Int) { pieces.clear(); pieces += all; next = last }
     /** Whether the stone's first hit of this flick is still to come. */
     var fresh = false
     /** Whether a flick of the player is under way (only then the player's tricks work). */

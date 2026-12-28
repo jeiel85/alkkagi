@@ -18,7 +18,7 @@ def adb(*a, raw=False, wait=120, ok=True):
 def sh(c, **k): return adb("shell", c, **k)
 def shot(name): (OUT / f"{name}.png").write_bytes(adb("exec-out", "screencap", "-p", raw=True)); say(f"shot {name}")
 def say(s): print(f"{time.time() - begun:6.1f} {s}", flush=True)
-def fail(s): shot("failed"); say("FAILED " + s); print(sh("dumpsys window | grep -E 'mCurrentFocus|mFocusedApp'", ok=False), [(w, b) for w, b in nodes()][:12]); print("\n".join(lines[-40:])); raise SystemExit(1)
+def fail(s): shot("failed"); say("FAILED " + s); print(sh("dumpsys window | grep -E 'mCurrentFocus|mFocusedApp'", ok=False), [(w, b) for w, b in nodes()][:12]); print("\n".join(lines[-40:])); print("crashed:", (crashed() or [None])[0], "\n" + sh(f"dumpsys activity exit-info {PKG} | head -16; pidof {PKG}", ok=False)); raise SystemExit(1)
 def nodes():
     """Words and places of what the system shows (the game itself is one picture without words)."""
     xml = sh("uiautomator dump /data/local/tmp/u.xml >/dev/null 2>&1; cat /data/local/tmp/u.xml", ok=False)
@@ -131,9 +131,15 @@ def game():
         if last("ads reward closed").endswith("true"): screen("PLAY NONE", 15); until("three more stones", lambda: run()["phase"] == "AIM" and run()["stones"] == 3, 30); shot("revived"); waste(); screen("PLAY RESULT", 40)
         else: screen("PLAY LOST", 15); press("끝내기")
     else: press("끝내기")
-    screen("PLAY RESULT", 40); time.sleep(1.2); shot("result"); save = kept("save"); say(f"kept: {save}"); assert save and save.startswith("3;") and int(save.split(";")[1]) > 0, save
+    screen("PLAY RESULT", 40); time.sleep(1.2); shot("result"); save = kept("save"); say(f"kept: {save}"); assert not kept("run"), "a run is left after its result"; assert save and save.startswith("3;") and int(save.split(";")[1]) > 0, save
     press("다시 하기"); screen("PLAY NONE", 20); press("멈춤"); screen("PLAY PAUSE"); press("처음 화면으로"); screen("TITLE NONE"); assert "이어 하기" in places(), places(); shot("going"); press("이어 하기"); screen("PLAY NONE")
-    sh(f"am force-stop {PKG}"); start(); screen("TITLE NONE", 60); assert kept("save") == save, (kept("save"), save); say("a run left, gone on with, and the record after a restart are right")
+    # Another app comes to the front and the system closes the game: the run is still there, with every piece where it lay.
+    until("the player's turn", lambda: (r := run()) and r["phase"] == "AIM", 30); time.sleep(1.2); r = run(); s, t = min(((s, t) for s in r["at"] for t in r["of"]), key=lambda q: (q[0][0] - q[1][0]) ** 2 + (q[0][1] - q[1][1]) ** 2); flick(s, (t[0] - s[0]) * W * .6, (t[1] - s[1]) * H * .6); time.sleep(1)
+    if run()["phase"] == "AIM":
+        had = run(); sh("input keyevent 3"); time.sleep(2.5); was = kept("run"); assert was and was.startswith("1;"), was; again = len(lines); sh(f"am force-stop {PKG}"); start(); screen("TITLE NONE", 60); until("the run to be offered", lambda: "이어 하기" in places(), 8); assert kept("run") == was, (kept("run"), was); shot("left"); press("이어 하기"); screen("PLAY NONE")
+        until("the run once more", lambda: any(l.startswith("run ") for l in lines[again:]), 40); time.sleep(1); now = run(); assert now == had, (had, now); shot("back"); say("a run the system has closed goes on")
+    else: sh(f"am force-stop {PKG}"); start(); screen("TITLE NONE", 60)
+    assert kept("save") == save, (kept("save"), save); say("a run left, gone on with, and the record after a restart are right")
     if (c := crashed()): fail(c[0])
     sh(f"am force-stop {PKG}")
 

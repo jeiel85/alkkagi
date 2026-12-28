@@ -32,6 +32,8 @@ class Run(seed: Int, private val gear: IntArray = IntArray(Gear.entries.size), s
     /** As many stones as come back one by one. */
     private val whole = pouch
     private var banging = false
+    /** Which of the desks of this place it is. */
+    private var spot = 0
     private var free = false
     /** How many must fall at once for another flick: one more each time in a row. */
     var need = 2; private set
@@ -54,7 +56,7 @@ class Run(seed: Int, private val gear: IntArray = IntArray(Gear.entries.size), s
 
     /** Lays the desk. */
     private fun begin() {
-        val desks = Desk.all.getValue(place); val t = (desk - 1) % Rules.DESKS; world = World(desks[if (Rules.boss(desk)) 0 else if (t == 0) 0 else dice.nextInt(desks.size)], tricks)
+        val desks = Desk.all.getValue(place); val t = (desk - 1) % Rules.DESKS; spot = if (Rules.boss(desk) || t == 0) 0 else dice.nextInt(desks.size); world = World(desks[spot], tricks)
         backs = this[Trick.CLIMB]; need = 2; free = this[Trick.AGAIN] > 0; flicks = 0; combo = 0; queue.clear()
         val kinds = Kind.entries.filter { it.place == place && !it.boss && it != Kind.CLOVE }
         if (Rules.boss(desk)) { val b = Kind.entries.first { it.place == place && it.boss }; world.thing(b, 5f, 9.6f, desk) }
@@ -130,6 +132,12 @@ class Run(seed: Int, private val gear: IntArray = IntArray(Gear.entries.size), s
         return false
     }
 
+    /** Whether something is on its way: then there is nothing to write down yet. */
+    val moving get() = phase == Phase.ROLL || phase == Phase.THEIRS
+    /** The run as it stands while everything lies still, as one line: what is left of it when the system closes the game. */
+    val line: String get() = (listOf(1, desk, phase.ordinal, spot, pouch, gauge, score, flicks, combo, bestCombo, backs, if (free) 1 else 0, need, world.last) + listOf(gear, tricks, felled).map { it.joinToString(",") } +
+        world.pieces.filter { !it.shade }.joinToString("/") { listOf(it.id, it.kind?.ordinal ?: -1, it.wait, it.x, it.y, it.r, it.mass, it.hold, it.turn).joinToString(",") }).joinToString(";")
+
     /** Three tricks that can still be learned. */
     fun offers(): List<Trick> = Trick.entries.filter { this[it] < it.most }.shuffled(dice).take(3)
     fun add(t: Trick) { if (this[t] < t.most) tricks[t.ordinal]++ }
@@ -141,5 +149,25 @@ class Run(seed: Int, private val gear: IntArray = IntArray(Gear.entries.size), s
     fun skip(to: Int) { desk = to; begin0() }
     private fun begin0() { pouch += world.stones.size; begin() }
 
-    private companion object { val HOMES = listOf(5f to 1.7f, 3.1f to 2.2f, 6.9f to 2.2f, 4f to 3.4f, 6f to 3.4f) }
+    companion object {
+        private val HOMES = listOf(5f to 1.7f, 3.1f to 2.2f, 6.9f to 2.2f, 4f to 3.4f, 6f to 3.4f)
+        /** The run that wrote this line; null where the line makes no sense. */
+        fun read(line: String): Run? {
+            val p = line.split(";"); if (p.size != 18 || p[0] != "1") return null
+            fun numbers(l: List<String>): List<Int>? { return l.map { it.toIntOrNull() ?: return null } }
+            val n = numbers(p.subList(1, 14)) ?: return null; val phase = Phase.entries.getOrNull(n[1])?.takeIf { it != Phase.ROLL && it != Phase.THEIRS } ?: return null
+            if (n[0] !in 1..500 || n.drop(1).any { it < 0 } || n[3] > 60 || n[10] > 1 || n[11] !in 2..60) return null; val desks = Desk.all.getValue(Rules.place(n[0])); val under = desks.getOrNull(n[2]) ?: return null
+            val gear = numbers(p[14].split(",")) ?: return null; val tricks = numbers(p[15].split(",")) ?: return null; val felled = numbers(p[16].split(",")) ?: return null
+            if (gear.size != Gear.entries.size || Gear.entries.any { gear[it.ordinal] !in 0..it.most } || tricks.size != Trick.entries.size || Trick.entries.any { tricks[it.ordinal] !in 0..it.most + 1 } || felled.size != Kind.entries.size || felled.any { it < 0 }) return null
+            val all = (if (p[17].isEmpty()) emptyList() else p[17].split("/")).map { t ->
+                val w = t.split(","); if (w.size != 9) return null; val i = numbers(w.subList(0, 3)) ?: return null; val f = w.subList(3, 9).map { it.toFloatOrNull()?.takeIf { v -> v.isFinite() } ?: return null }
+                if (i[0] !in 1 until n[12] || i[1] !in -1 until Kind.entries.size || i[2] !in -9..99 || under.inside(f[0], f[1]) < 0f || f[2] !in .2f..3f || f[3] !in .05f..999f || f[4] !in .01f..9f) return null
+                Piece(i[0], Kind.entries.getOrNull(i[1]), f[0], f[1], f[2], f[3], f[4]).also { it.wait = i[2]; it.turn = f[5] } }
+            val mine = all.count { it.mine }; if (all.distinctBy { it.id }.size != all.size || all.size > 99 || when (phase) { Phase.AIM -> mine + n[3] == 0 || mine == all.size; Phase.WON -> all.isNotEmpty(); else -> mine + n[3] > 0 || all.isEmpty() }) return null
+            // (Dice of its own from here on, the same every time this line is read.)
+            val r = Run(line.hashCode(), gear.toIntArray(), Stone.GO, IntArray(Trick.entries.size)); tricks.forEachIndexed { i, v -> r.tricks[i] = v }; felled.forEachIndexed { i, v -> r.felled[i] = v }
+            r.desk = n[0]; r.phase = phase; r.spot = n[2]; r.pouch = n[3]; r.gauge = minOf(n[4], r.full); r.score = n[5]; r.flicks = n[6]; r.combo = n[7]; r.bestCombo = n[8]; r.backs = n[9]; r.free = n[10] == 1; r.need = n[11]
+            r.world = World(under, r.tricks).also { it.back(all, n[12]) }; r.events.clear(); return r
+        }
+    }
 }
