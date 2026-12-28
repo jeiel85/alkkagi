@@ -100,7 +100,7 @@ adb("uninstall", PKG, ok=False); adb("install", "-r", "-g", DEBUG, wait=240); st
 screen("TITLE NONE", 60); clear(); shot("title")
 
 def game():
-    for name, over_ in (("필통", "SHOP"), ("모은 것", "BOOK"), ("놀이 방법", "HOW"), ("만든 이들", "CREDITS"), ("설정", "SETTINGS")):
+    for name, over_ in (("필통", "SHOP"), ("과제", "GOALS"), ("모은 것", "BOOK"), ("놀이 방법", "HOW"), ("만든 이들", "CREDITS"), ("설정", "SETTINGS")):
         press(name); screen(f"TITLE {over_}"); shot(over_.lower())
         if over_ == "SHOP": press("알"); time.sleep(.5); shot("stones")
         if over_ != "SETTINGS": press("돌아가기") if over_ == "SHOP" else sh("input keyevent 4"); screen("TITLE NONE")
@@ -132,6 +132,8 @@ def game():
         else: screen("PLAY LOST", 15); press("끝내기")
     else: press("끝내기")
     screen("PLAY RESULT", 40); time.sleep(1.2); shot("result"); save = kept("save"); say(f"kept: {save}"); assert not kept("run"), "a run is left after its result"; assert save and save.startswith("3;") and int(save.split(";")[1]) > 0, save
+    # What was tried for: every goal the game told of is kept as done, and no other.
+    told = {l for l in lines if l.startswith("goal ")}; goals = kept("goals"); say(f"goals {sorted(told)}: {goals}"); assert goals and goals.startswith("1;") and goals.split(";")[1].split(",").count("1") == len(told), (told, goals)
     press("다시 하기"); screen("PLAY NONE", 20); press("멈춤"); screen("PLAY PAUSE"); press("처음 화면으로"); screen("TITLE NONE"); assert "이어 하기" in places(), places(); shot("going"); press("이어 하기"); screen("PLAY NONE")
     # Another app comes to the front and the system closes the game: the run is still there, with every piece where it lay.
     until("the player's turn", lambda: (r := run()) and r["phase"] == "AIM", 30); time.sleep(1.2); r = run(); s, t = min(((s, t) for s in r["at"] for t in r["of"]), key=lambda q: (q[0][0] - q[1][0]) ** 2 + (q[0][1] - q[1][1]) ** 2); flick(s, (t[0] - s[0]) * W * .6, (t[1] - s[1]) * H * .6); time.sleep(1)

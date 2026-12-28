@@ -91,8 +91,10 @@ class Board(private val kit: Kit, private val ui: Ui, private val feel: Feel, pr
     }
 
     /** Turns what has happened into what is seen, heard and felt. */
+    /** Whoever else wants to know what happens (the goals). */
+    var seen: (Event) -> Unit = {}
     private fun see() {
-        if (run.events.isEmpty()) return; val list = ArrayList(run.events); run.events.clear()
+        if (run.events.isEmpty()) return; val list = ArrayList(run.events); run.events.clear(); list.forEach { seen(it) }
         for (e in list) when (e) {
             is Event.Hit -> { val h = min(1f, e.hard / 16f); val x = sx(e.x); val y = sy(e.y); val b = e.b; for (p in listOfNotNull(e.a, b)) { if (!p.mine) feel.sound(sound(p.kind!!), .25f + .75f * h, 1.18f - p.r * .22f + dice.nextFloat() * .08f) else feel.sound("clack", .2f + .8f * h, .94f + dice.nextFloat() * .14f); if (h > .2f) look(p).hit = .5f + h * .6f }
                 if (b == null) feel.sound("block", h); feel.knock((6 + 14 * h).toInt(), .2f + .6f * h); if (h > .18f) { bits.dust(x, y, (3 + 6 * h).toInt(), 2f + 4f * h, DUST, .8f); rings += Ring(x, y, .5f + 1.1f * h, Color.WHITE, .22f) }; if (h > .45f) { shake = max(shake, h * .3f); stop = max(stop, .03f + .05f * h); bits.splinters(x, y, (6 * h).toInt() + 2, 9f * h, Ink.GOLD, .9f) } }

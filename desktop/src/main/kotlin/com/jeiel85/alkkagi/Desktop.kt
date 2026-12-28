@@ -61,7 +61,7 @@ private fun film(out: String, seed: Int, from: Float, until: Float, every: Float
 }
 
 private fun pages(out: String, config: Lwjgl3ApplicationConfiguration) {
-    val host = Bare("0.3.0").also { it.write("save", "3;4870;11;9;214;1,0,2,1,0;1,1,0,0,0,0;1;41,38,22,17,3,12,30,9,14,6,1,4,2,0,3,0,0,0,0,0,0") }
+    val host = Bare("0.3.0").also { it.write("save", "3;4870;11;9;214;1,0,2,1,0;1,1,0,0,0,0;1;41,38,22,17,3,12,30,9,14,6,1,4,2,0,3,0,0,0,0,0,0"); it.write("goals", "1;1,1,1,1,1,0,1,0,0" + ",0".repeat(21) + ";5,7,8;0,0,2") }
     val game = Game(host).also { it.tick = 1f / 60; it.wide = WIDE; it.tall = TALL; it.seed = 11 }
     Lwjgl3Application(object : ApplicationListener by game {
         override fun render() {
@@ -69,7 +69,7 @@ private fun pages(out: String, config: Lwjgl3ApplicationConfiguration) {
             fun wait(s: Float, play: Boolean = false) { var t = 0f; while (t < s) { if (play) hand.step(1f / 60); buffer.begin(); game.render(); buffer.end(); t += 1f / 60 } }
             fun shot(name: String, after: Float = 1f) { wait(after); shoot(buffer, "$out/%02d-$name.png".format(n++)) }
             shot("logo", .7f); wait(2.4f); shot("title"); game.show(Over.SHOP); shot("gear", .3f); game.ui.tap("알"); shot("stones", .3f)
-            for (o in listOf(Over.BOOK, Over.SETTINGS, Over.HOW, Over.CREDITS, Over.WIPE)) { game.show(o); shot(o.name.lowercase(), .3f) }
+            for (o in listOf(Over.GOALS, Over.BOOK, Over.SETTINGS, Over.HOW, Over.CREDITS, Over.WIPE)) { game.show(o); shot(o.name.lowercase(), .3f) }
             game.show(Over.NONE); wait(.1f); game.ui.tap("게임 시작"); wait(5f, true); game.show(Over.PAUSE); shot("pause", .3f); game.show(Over.NONE)
             val run = game.board!!.run; var t = 0f; while (game.over != Over.LEARN && !run.lost && t < 120f) { wait(.25f, true); t += .25f }; shot("learn", .8f)
 if (run.phase == Phase.WON) run.next(); game.show(Over.NONE); t = 0f; while (!run.lost && t < 200f) { if (run.phase == Phase.AIM) run.flick(run.world.stones.first(), 0f, -17f); if (run.phase == Phase.WON) run.next(); run.step(.05f); t += .05f }; wait(3.5f); shot("lost", .8f); game.ui.tap("끝내기"); shot("result", 1.6f); println("$n pages"); buffer.dispose(); Gdx.app.exit()

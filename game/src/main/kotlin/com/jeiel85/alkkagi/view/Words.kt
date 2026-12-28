@@ -1,13 +1,22 @@
 package com.jeiel85.alkkagi.view
 
 import com.jeiel85.alkkagi.core.Gear
+import com.jeiel85.alkkagi.core.Goal
 import com.jeiel85.alkkagi.core.Kind
 import com.jeiel85.alkkagi.core.Place as Spot
 import com.jeiel85.alkkagi.core.Stone
 import com.jeiel85.alkkagi.core.Trick
+import com.jeiel85.alkkagi.core.Watch
 
 /** What things are called and what they do. */
 object Words {
+    fun goal(g: Goal) = when (g) {
+        Goal.FELL_8, Goal.FELL_80 -> "물건 ${g.need}개 떨어뜨리기"; Goal.COMBO_2, Goal.COMBO_3, Goal.COMBO_4, Goal.COMBO_5 -> "한 번 튕겨 ${g.need}개 떨어뜨리기"; Goal.DESK_1 -> "첫 책상 비우기"; Goal.DESK_2, Goal.DESK_4, Goal.DESK_7, Goal.DESK_10, Goal.DESK_14, Goal.DESK_20 -> "한 판에 책상 ${g.need}개 비우기"
+        Goal.AGAIN_3 -> "한 번 더 튕기기 ${g.need}번"; Goal.ROW_2, Goal.ROW_3 -> "한 번 더를 ${g.need}번 잇달아"; Goal.BANG_1 -> "책상 쾅 내리치기"; Goal.BANG_2 -> "책상 쾅으로 ${g.need}개 떨어뜨리기"
+        Goal.ERASER_6 -> "지우개 ${g.need}개 떨어뜨리기"; Goal.TOMATO_6 -> "방울토마토 ${g.need}개 떨어뜨리기"; Goal.BATTERY_4 -> "동전 건전지 ${g.need}개 떨어뜨리기"; Goal.GARLIC_4 -> "마늘 ${g.need}통 쪼개기"; Goal.KINDS_12 -> "서로 다른 물건 ${g.need}가지 떨어뜨리기"
+        Goal.SAFE_1 -> "알을 잃지 않고 책상 비우기"; Goal.SAFE_3 -> "한 판에 알 안 잃은 책상 ${g.need}개"; Goal.QUICK_1 -> "${Watch.FEW}번 안에 책상 비우기"; Goal.QUICK_3 -> "한 판에 ${Watch.FEW}번 안에 비운 책상 ${g.need}개"
+        Goal.BOSS_1 -> "책상의 주인 떨어뜨리기"; Goal.SCORE_1500, Goal.SCORE_6000 -> "한 판에 ${commas(g.need)}점"
+    }
     fun name(p: Spot) = when (p) { Spot.SCHOOL -> "교실 책상"; Spot.KITCHEN -> "부엌 도마"; Spot.TOOLS -> "작업대"; Spot.GRANNY -> "할머니 반닫이" }
     fun name(k: Kind) = when (k) {
         Kind.ERASER -> "지우개"; Kind.BUTTON -> "단추"; Kind.CAP -> "병뚜껑"; Kind.SHARPENER -> "연필깎이"; Kind.CLOCK -> "자명종"; Kind.GARLIC -> "마늘"; Kind.CLOVE -> "마늘쪽"; Kind.ICE -> "얼음"; Kind.TOMATO -> "방울토마토"; Kind.LID -> "냄비 뚜껑"; Kind.KETTLE -> "주전자"
