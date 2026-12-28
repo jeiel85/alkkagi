@@ -83,6 +83,7 @@ class Game(private val host: Host) : ApplicationAdapter() {
     }
     private fun fit() { val w = if (wide > 0) wide else Gdx.graphics.width; val h = if (tall > 0) tall else Gdx.graphics.height; if (w == 0 || h == 0) return; ui.resize(w, h, if (wide > 0) h / 20 else Gdx.graphics.safeInsetTop, if (wide > 0) h / 40 else Gdx.graphics.safeInsetBottom) }
     override fun resize(width: Int, height: Int) = fit()
+    override fun resume() = slab.forget()
     override fun pause() { board?.cancel(); if (place == Place.PLAY && (over == Over.NONE || over == Over.LEARN)) show(Over.PAUSE); keep() }
     private fun keep() { host.write("save", save.line) }
     private fun go(to: Place) { place = to; since = 0f; show(Over.NONE) }

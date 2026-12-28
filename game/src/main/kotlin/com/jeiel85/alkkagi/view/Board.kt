@@ -126,7 +126,7 @@ class Board(private val kit: Kit, private val ui: Ui, private val feel: Feel, pr
         // The floor lies far below: it moves less than the desk.
         val p = kit.picture("floor${run.place.ordinal}"); val z = max(ui.w / p.regionWidth, ui.h / p.regionHeight) * 1.12f; kit.draw(p, ui.w / 2 - (cam.position.x - ui.w / 2) * .5f, ui.h / 2 - (cam.position.y - ui.h / 2) * .5f, p.regionWidth * z, p.regionHeight * z)
         for (d in drops) if (d.age > TIP) fallen(d)
-        slab.draw(w.desk, kit.picture("desk${run.place.ordinal}"), ox, oy, k, ui.px / zoom)
+        slab.draw(w.desk, kit.picture("desk${run.place.ordinal}"), ox, oy, k, ui.px)
         for (b in w.desk.blocks) { val x = sx(b[0]); val y = sy(b[1]); val d = b[2] * 2.12f * k; kit.draw(kit.soft, x + .2f, y - .32f, d * 1.5f, d * 1.5f, 0f, Color.BLACK, .8f); ui.fit("block${min(2, run.place.ordinal)}", x, y, d, d) }
         val all = w.pieces.filter { look(it).born >= 0f }.sortedByDescending { it.y }; for (q in all) faces.shadow(q, sx(q.x), sy(q.y), k, jump(q))
         if (run.phase == Phase.AIM && fist < 0f) for (s in w.stones) { val t = 1 + .05f * sin(r * 5f); val d = (s.r * 2 + .34f) * k * t; ring(sx(s.x), sy(s.y), d, if (held == null || held === s) 1f else .3f, Ink.GOLD) }
