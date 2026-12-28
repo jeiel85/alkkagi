@@ -169,7 +169,7 @@ class Board(private val kit: Kit, private val ui: Ui, private val feel: Feel, pr
         val h = ui.h - ui.high + 1.95f; kit.draw(kit.picture("band"), ui.w / 2, ui.h - h / 2, ui.w + .5f, h); val y = ui.high - .52f; ui.title("${run.desk}번째 책상", .42f, y, .54f, Ink.DARK, Align.left, within = 3.2f); ui.words(Words.name(run.place) + if (run.lap > 0) " · ${run.lap + 1}바퀴" else "", .42f, y - .62f, .36f, Ink.CARD, Align.left, within = 3f)
         // Five desks to a place, the last with its owner.
         val at = (run.desk - 1) % Rules.DESKS; for (n in 0 until Rules.DESKS) { val x = ui.w / 2 + (n - 2) * .62f; val d = if (n == Rules.DESKS - 1) .46f else .32f; kit.draw(kit.disc, x, y + .02f, d + .1f, d + .1f, 0f, Ink.DARK); kit.draw(kit.disc, x, y + .02f, d, d, 0f, if (n < at) Ink.GREEN else if (n == at) Ink.GOLD else Ink.PAPER); if (n == Rules.DESKS - 1) ui.title("!", x, y + .02f, .3f, if (n == at) Ink.DARK else Ink.RED) }
-        ui.title("%,d".format((shownScore + .5f).toInt()), ui.w - 1.55f, y, .54f * (1 + scorePop * .16f), Ink.DARK, Align.right, within = 2.3f)
+        ui.title(commas((shownScore + .5f).toInt()), ui.w - 1.55f, y, .54f * (1 + scorePop * .16f), Ink.DARK, Align.right, within = 2.3f)
         val had = Trick.entries.filter { run[it] > 0 }; for ((n, t) in had.withIndex()) { val x = ui.w - 1.85f - (had.size - 1 - n) * min(.66f, (ui.w - 5.4f) / had.size); ui.fit("trick${t.ordinal}", x, y - .68f, .64f, .64f) }
     }
     private fun bottom() {
