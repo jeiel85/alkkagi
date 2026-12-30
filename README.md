@@ -1,8 +1,16 @@
-# 알까기
+<img src="docs/icon.webp" width="112" align="right" alt="알까기 아이콘">
+
+# 알까기 — 튕기기 물리 게임
 
 책상 위 물건들과 벌이는 알까기. 알을 뒤로 당겼다 놓아 지우개, 병뚜껑, 자명종을 책상 밖으로 떨어뜨리고, 책상을 비울 때마다 재주를 하나 배워 다음 책상으로 갑니다.
 
-- 패키지: `com.jeiel85.alkkagi` (디버그는 `.debug`). Google Play에 아직 앱이 없습니다([docs/PLAY_RELEASE.md](docs/PLAY_RELEASE.md)). GitHub에는 소스만 있고 APK는 내지 않습니다.
+**[소개 페이지](https://jeiel85.github.io/alkkagi/)** · [개인정보처리방침](https://jeiel85.github.io/alkkagi/privacy.html)
+
+| 영어 이름 | 장르 | 기기 | 기술 | 상태 |
+|---|---|---|---|---|
+| Alkkagi | 튕기기 물리 게임 | Android 8.0 이상 | Kotlin · libGDX | Google Play 비공개 테스트 제출 |
+
+- 패키지: `com.jeiel85.alkkagi` (디버그는 `.debug`). Google Play 비공개 테스트에 올립니다([docs/PLAY_RELEASE.md](docs/PLAY_RELEASE.md)). GitHub에는 소스만 있고 APK는 내지 않습니다.
 - 0.2.1까지는 두 사람이 바둑알을 번갈아 튕기는 판이었습니다. 0.3.0에서 규칙·그림·소리·엔진을 모두 새로 만들었습니다([docs/DECISIONS.md](docs/DECISIONS.md)).
 
 ![화면](docs/screens.jpg)
